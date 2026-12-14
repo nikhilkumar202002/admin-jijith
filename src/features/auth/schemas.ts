@@ -9,12 +9,15 @@ export const loginSchema = z.object({
 
 export type LoginValues = z.infer<typeof loginSchema>
 
-/** Mirrors ChangePasswordRequest: Password::min(12)->letters()->mixedCase()->numbers()->symbols(). */
+/**
+ * Mirrors ChangePasswordRequest: Password::min(12)->letters()->mixedCase()->numbers()->symbols().
+ * The regular expressions match those used by Laravel's Password rule.
+ */
 export const PASSWORD_REQUIREMENTS = [
-  { id: "length", label: `At least ${LIMITS.password.min} characters`, test: (v: string) => v.length >= LIMITS.password.min },
-  { id: "case", label: "Upper and lowercase letters", test: (v: string) => /[a-z]/.test(v) && /[A-Z]/.test(v) },
-  { id: "number", label: "At least one number", test: (v: string) => /\d/.test(v) },
-  { id: "symbol", label: "At least one symbol", test: (v: string) => /[^A-Za-z0-9\s]/.test(v) || /[^\p{L}\p{N}]/u.test(v.replace(/\s/g, "")) },
+  { id: "length", label: `At least ${LIMITS.password.min} characters`, test: (v: string) => [...v].length >= LIMITS.password.min },
+  { id: "case", label: "Upper and lowercase letters", test: (v: string) => /\p{Lu}/u.test(v) && /\p{Ll}/u.test(v) },
+  { id: "number", label: "At least one number", test: (v: string) => /\p{N}/u.test(v) },
+  { id: "symbol", label: "At least one symbol (e.g. ! @ # ?)", test: (v: string) => /\p{Z}|\p{S}|\p{P}/u.test(v) },
 ] as const
 
 export const changePasswordSchema = z

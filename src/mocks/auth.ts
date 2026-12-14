@@ -3,9 +3,9 @@ import type { AuthApi } from "@/api/contracts"
 import { ApiError } from "@/api/errors"
 import { clone, db } from "@/mocks/db"
 import { delay, validationError } from "@/mocks/utils"
+import { PASSWORD_REQUIREMENTS } from "@/features/auth/schemas"
 import { readStorage, storageKeys } from "@/lib/storage"
 
-const PASSWORD_RULES = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{12,}$/
 
 export const mockAuthApi: AuthApi = {
   async login({ email, password }) {
@@ -36,7 +36,7 @@ export const mockAuthApi: AuthApi = {
     if (current_password !== state.password) throw validationError("current_password", "The current password is incorrect.")
     if (password !== password_confirmation) throw validationError("password", "The password field confirmation does not match.")
     if (password === current_password) throw validationError("password", "The new password must be different from the current password.")
-    if (!PASSWORD_RULES.test(password)) throw validationError("password", "The password does not meet the requirements.")
+    if (!PASSWORD_REQUIREMENTS.every((rule) => rule.test(password))) throw validationError("password", "The password does not meet the requirements.")
     state.password = password
     return "Password changed successfully. Please log in again."
   },
