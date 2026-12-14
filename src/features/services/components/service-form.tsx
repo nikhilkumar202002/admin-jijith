@@ -1,10 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AlertCircle, Loader2 } from "lucide-react"
 import { useState } from "react"
-import { Controller, FormProvider, useForm, useWatch } from "react-hook-form"
+import { Controller, FormProvider, useForm, useWatch, type FieldPath } from "react-hook-form"
 import { useNavigate } from "react-router-dom"
 
-import { toApiError } from "@/utils/api-error"
+import { applyServerErrors, toApiError } from "@/utils/api-error"
 import type { Service } from "@/types"
 import { FormField } from "@/components/shared/form-field"
 import { fieldDescribedBy } from "@/lib/a11y"
@@ -23,8 +23,14 @@ import { useSaveService } from "@/features/services/hooks"
 import { serviceFormSchema, type ServiceFormValues } from "@/features/services/schemas"
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes"
 
-/** Server field names → form field names for 422 errors. */
-const SERVER_FIELDS = ["name", "description", "image", "is_active"] as const
+/** Laravel error keys → form paths ("key_points.2" → "key_points.2.value"). */
+function mapServiceField(serverField: string): FieldPath<ServiceFormValues> | null {
+  const keyPoint = /^key_points\.(\d+)$/.exec(serverField)
+  if (keyPoint) return `key_points.${Number(keyPoint[1])}.value`
+  if (serverField === "remove_image") return "image"
+  if (serverField === "slug") return "name"
+  return (["name", "description", "image", "is_active", "key_points"] as const).find((field) => field === serverField) ?? null
+}
 
 export function ServiceForm({ service }: { service?: Service }) {
   const navigate = useNavigate()
@@ -69,16 +75,15 @@ export function ServiceForm({ service }: { service?: Service }) {
       allowNavigation()
       navigate(ROUTES.services)
     } catch (error) {
+      // Values stay in the form; the user can fix and resubmit.
       const apiError = toApiError(error)
+      if (apiError.isCancelled || apiError.kind === "unauthorized") return
       if (apiError.isValidation) {
-        for (const field of SERVER_FIELDS) {
-          const message = apiError.firstFieldError(field)
-          if (message) setError(field, { message })
-        }
-        const keyPointError = Object.entries(apiError.fieldErrors).find(([key]) => key.startsWith("key_points"))
-        if (keyPointError) setError("key_points", { message: keyPointError[1][0] })
+        const unmapped = applyServerErrors(apiError, setError, mapServiceField)
+        setFormError(unmapped[0] ?? "Check the highlighted fields and try again.")
+      } else {
+        setFormError(apiError.displayMessage)
       }
-      setFormError(apiError.message)
     }
   })
 
