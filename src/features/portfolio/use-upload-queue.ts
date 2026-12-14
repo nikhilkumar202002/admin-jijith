@@ -92,6 +92,17 @@ function planJobs(items: UploadItem[]): Job[] {
   return jobs
 }
 
+/**
+ * Whether a failed upload may still have been stored by the server. Lost responses
+ * (network errors, timeouts) are always checked: browsers don't reliably report the
+ * final upload-progress event, so "fully sent" can't be relied on. A cancel only
+ * counts once the body was fully sent; a 5xx may follow a partial save.
+ */
+function mayHaveBeenStored(error: ApiError, sent: boolean): boolean {
+  if (error.kind === "network" || error.kind === "timeout") return true
+  return sent && (error.isCancelled || error.kind === "server")
+}
+
 function uploadErrorMessage(error: ApiError, prefix?: string): string {
   const field = (name: string) => error.firstFieldError(prefix ? `${prefix}.${name}` : name)
   return field("video") ?? field("thumbnail") ?? field("title") ?? error.displayMessage
@@ -223,7 +234,7 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
             progress: 0,
             error: "The server is still processing an earlier attempt of this upload. Retry in a moment to check it.",
           })
-        } else if (sent && (error.isCancelled || error.outcomeUnknown || error.kind === "server")) {
+        } else if (mayHaveBeenStored(error, sent)) {
           await verify([itemId], startedAt, error.isCancelled ? "Upload cancelled." : uploadErrorMessage(error))
         } else if (error.isCancelled) {
           patch(itemId, { status: "cancelled", progress: 0 })
@@ -267,7 +278,7 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
         })
       } catch (raw) {
         const error = toApiError(raw)
-        if (error.kind === "conflict" || (sent && (error.isCancelled || error.outcomeUnknown || error.kind === "server"))) {
+        if (error.kind === "conflict" || mayHaveBeenStored(error, sent)) {
           await verify(ids, startedAt, error.isCancelled ? "Upload cancelled." : "This video wasn't saved. Retry to upload it again.")
         } else if (error.isCancelled) {
           patch(ids, { status: "cancelled", progress: 0, batchId: null })
