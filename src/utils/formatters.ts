@@ -45,9 +45,19 @@ export function pluralize(count: number, singular: string, plural = `${singular}
   return `${count} ${count === 1 ? singular : plural}`
 }
 
-/** Mirrors PortfolioVideo::titleFromFilename on the backend: strip extension, tidy separators. */
+function titleCase(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+}
+
+/**
+ * Preview of the title the backend generates when none is sent
+ * (PortfolioVideo::titleFromFilename → Str::headline). The server's value is authoritative.
+ */
 export function titleFromFilename(filename: string): string {
-  const base = filename.replace(/\.[^.]+$/, "")
-  const tidy = base.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim()
-  return (tidy.charAt(0).toUpperCase() + tidy.slice(1)).slice(0, 255) || "Untitled video"
+  const base = filename.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") ?? ""
+  const cleaned = base.replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\s+/g, " ").trim()
+  if (!cleaned) return "Untitled Video"
+  const words = cleaned.split(" ")
+  const parts = words.length > 1 ? words : cleaned.split(/(?=\p{Lu}\p{Ll})|(?<=\p{Ll})(?=\p{Lu})/u)
+  return parts.map(titleCase).join(" ").slice(0, 255)
 }

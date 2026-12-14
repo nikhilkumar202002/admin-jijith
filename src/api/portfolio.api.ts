@@ -1,0 +1,84 @@
+import { http, uploadConfig } from "@/api/axios"
+import { endpoints } from "@/api/endpoints"
+import type { Saved } from "@/api/services.api"
+import type { ApiMessageResponse, ApiResponse, UploadOptions } from "@/types/api.types"
+import type { BulkUploadResult, PortfolioFilters, PortfolioVideo, VideoUpdatePayload, VideoUploadPayload } from "@/types/portfolio.types"
+import { ApiError } from "@/utils/api-error"
+import { toFormData } from "@/utils/form-data"
+
+function filtersToParams(filters: PortfolioFilters) {
+  const params: Record<string, string> = {}
+  if (filters.search) params.search = filters.search
+  if (filters.is_featured !== undefined) params.is_featured = filters.is_featured ? "1" : "0"
+  if (filters.is_published !== undefined) params.is_published = filters.is_published ? "1" : "0"
+  return params
+}
+
+export const portfolioApi = {
+  async list(filters: PortfolioFilters = {}, signal?: AbortSignal): Promise<PortfolioVideo[]> {
+    const { data } = await http.get<ApiResponse<PortfolioVideo[]>>(endpoints.portfolio.list, { params: filtersToParams(filters), signal })
+    return data.data
+  },
+  async get(id: number, signal?: AbortSignal): Promise<PortfolioVideo> {
+    const { data } = await http.get<ApiResponse<PortfolioVideo>>(endpoints.portfolio.detail(id), { signal })
+    return data.data
+  },
+  /** Single upload with optional title/thumbnail. New videos default to draft and not featured. */
+  async upload(payload: VideoUploadPayload, options: UploadOptions = {}): Promise<Saved<PortfolioVideo>> {
+    const form = toFormData({
+      video: payload.video,
+      title: payload.title?.trim() || undefined,
+      thumbnail: payload.thumbnail ?? undefined,
+      is_featured: payload.is_featured ?? false,
+      is_published: payload.is_published ?? false,
+    })
+    const { data } = await http.post<ApiResponse<PortfolioVideo>>(endpoints.portfolio.list, form, uploadConfig(options))
+    return { data: data.data, message: data.message ?? "" }
+  },
+  /**
+   * Bulk upload (`videos[n]`). Titles come from file names; no thumbnails.
+   * Resolves for full (201) and partial (200) success; a 500 where nothing was
+   * stored still carries per-file failures, so it is returned rather than thrown.
+   */
+  async bulkUpload(files: File[], options: UploadOptions = {}): Promise<{ result: BulkUploadResult; message: string }> {
+    try {
+      const { data } = await http.post<ApiResponse<BulkUploadResult>>(endpoints.portfolio.bulkUpload, toFormData({}, {}), {
+        ...uploadConfig(options),
+        data: undefined,
+        transformRequest: () => {
+          const form = new FormData()
+          files.forEach((file, index) => form.append(`videos[${index}]`, file))
+          return form
+        },
+      })
+      return { result: data.data, message: data.message ?? "" }
+    } catch (error) {
+      throw error instanceof ApiError ? error : new ApiError("Upload failed.")
+    }
+  },
+  /** JSON for metadata-only changes; multipart POST + _method=PATCH when files are sent. */
+  async update(id: number, payload: VideoUpdatePayload, options: UploadOptions = {}): Promise<Saved<PortfolioVideo>> {
+    const hasFiles = Boolean(payload.video || payload.thumbnail)
+    const response = hasFiles
+      ? await http.post<ApiResponse<PortfolioVideo>>(endpoints.portfolio.detail(id), toFormData({ ...payload }, { method: "PATCH" }), uploadConfig(options))
+      : await http.patch<ApiResponse<PortfolioVideo>>(endpoints.portfolio.detail(id), payload, { signal: options.signal })
+    return { data: response.data.data, message: response.data.message ?? "" }
+  },
+  async remove(id: number): Promise<string> {
+    const { data } = await http.delete<ApiMessageResponse>(endpoints.portfolio.detail(id))
+    return data.message
+  },
+  async setFeatured(id: number, isFeatured: boolean): Promise<Saved<PortfolioVideo>> {
+    const { data } = await http.patch<ApiResponse<PortfolioVideo>>(endpoints.portfolio.featured(id), { is_featured: isFeatured })
+    return { data: data.data, message: data.message ?? "" }
+  },
+  async setPublished(id: number, isPublished: boolean): Promise<Saved<PortfolioVideo>> {
+    const { data } = await http.patch<ApiResponse<PortfolioVideo>>(endpoints.portfolio.status(id), { is_published: isPublished })
+    return { data: data.data, message: data.message ?? "" }
+  },
+  /** Every video id exactly once (drafts included) → the saved order. */
+  async reorder(ids: number[]): Promise<Saved<PortfolioVideo[]>> {
+    const { data } = await http.patch<ApiResponse<PortfolioVideo[]>>(endpoints.portfolio.reorder, { ids })
+    return { data: data.data, message: data.message ?? "" }
+  },
+}

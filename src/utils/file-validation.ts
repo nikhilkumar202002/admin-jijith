@@ -1,4 +1,4 @@
-import { formatBytes } from "@/lib/format"
+import { formatBytes } from "@/utils/formatters"
 
 type AcceptMap = Readonly<Record<string, readonly string[]>>
 
@@ -21,8 +21,7 @@ export function toDropzoneAccept(accept: AcceptMap): Record<string, string[]> {
 export function fileNameFromUrl(url: string | null | undefined): string | null {
   if (!url) return null
   try {
-    const { pathname, hash, protocol } = new URL(url, window.location.origin)
-    if (protocol === "blob:") return hash ? decodeURIComponent(hash.slice(1)) : null
+    const { pathname } = new URL(url, window.location.origin)
     const name = decodeURIComponent(pathname.split("/").pop() ?? "")
     return name || null
   } catch {
