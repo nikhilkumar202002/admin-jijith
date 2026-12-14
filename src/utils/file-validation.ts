@@ -17,14 +17,3 @@ export function validateFile(file: File, accept: AcceptMap, maxBytes: number, fo
 export function toDropzoneAccept(accept: AcceptMap): Record<string, string[]> {
   return Object.fromEntries(Object.entries(accept).map(([mime, exts]) => [mime, [...exts]]))
 }
-
-export function fileNameFromUrl(url: string | null | undefined): string | null {
-  if (!url) return null
-  try {
-    const { pathname } = new URL(url, window.location.origin)
-    const name = decodeURIComponent(pathname.split("/").pop() ?? "")
-    return name || null
-  } catch {
-    return null
-  }
-}
