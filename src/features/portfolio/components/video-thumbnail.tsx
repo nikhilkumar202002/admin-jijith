@@ -17,10 +17,19 @@ export function VideoThumbnail({ src, title, className, showPlay = true, size = 
       {src ? (
         <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
       ) : (
-        <div className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground">
-          <Film className={size === "sm" ? "size-4" : "size-6"} aria-hidden />
-          {size === "md" ? <span className="text-caption">No thumbnail</span> : null}
-        </div>
+        showPlay ? (
+          size === "md" ? (
+            <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-card/90 px-1.5 py-0.5 text-caption text-muted-foreground ring-1 ring-border">
+              <Film className="size-3.5" aria-hidden />
+              No thumbnail
+            </span>
+          ) : null
+        ) : (
+          <div className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground">
+            <Film className={size === "sm" ? "size-4" : "size-6"} aria-hidden />
+            {size === "md" ? <span className="text-caption">No thumbnail</span> : null}
+          </div>
+        )
       )}
       {showPlay ? (
         <span

@@ -33,7 +33,7 @@ export function AppHeader() {
         </TooltipTrigger>
         <TooltipContent>{toggleLabel}</TooltipContent>
       </Tooltip>
-      <Separator orientation="vertical" className="h-5!" />
+      <Separator orientation="vertical" className="h-5! self-center!" />
       <Breadcrumbs />
 
       <div className="ml-auto flex items-center gap-1 sm:gap-2">

@@ -133,7 +133,7 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
             ) : null}
           </div>
 
-          <DialogFooter className="flex-row items-center justify-between border-t bg-muted/30 p-4 sm:justify-between">
+          <DialogFooter className="m-0 flex-row items-center justify-between rounded-b-xl border-t bg-muted/30 p-4 sm:justify-between">
             <p className="text-meta text-muted-foreground">
               {queue.items.length ? `${pluralize(queue.items.length, "file")}${summary.invalid ? ` · ${summary.invalid} can't be uploaded` : ""}` : "No files selected"}
             </p>

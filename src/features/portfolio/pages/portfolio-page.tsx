@@ -222,10 +222,10 @@ export function PortfolioPage() {
           </div>
           <div className="flex items-center gap-2 lg:ml-auto">
             <ToggleGroup type="single" variant="outline" value={view} onValueChange={changeView} aria-label="View">
-              <ToggleGroupItem value="grid" aria-label="Grid view" className="h-9 w-9">
+              <ToggleGroupItem value="grid" aria-label="Grid view" className="h-9 w-9 data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
                 <LayoutGrid aria-hidden />
               </ToggleGroupItem>
-              <ToggleGroupItem value="list" aria-label="List view" className="h-9 w-9">
+              <ToggleGroupItem value="list" aria-label="List view" className="h-9 w-9 data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
                 <List aria-hidden />
               </ToggleGroupItem>
             </ToggleGroup>
