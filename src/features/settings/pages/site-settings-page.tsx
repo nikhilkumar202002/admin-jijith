@@ -30,7 +30,7 @@ export function SiteSettingsPage() {
         </div>
       ) : (
         <div className="max-w-4xl space-y-6">
-          <ContactCard key={data.updated_at} settings={data} />
+          <ContactCard settings={data} />
           <ResumeCard settings={data} />
         </div>
       )}

@@ -10,7 +10,7 @@ import { ErrorState } from "@/components/shared/error-state"
 import { LoadingState } from "@/components/shared/loading-state"
 import { PageHeader } from "@/components/shared/page-header"
 import { SearchInput } from "@/components/shared/search-input"
-import { SortableList } from "@/components/shared/sortable"
+import { DragHandle, SortableList } from "@/components/shared/sortable"
 import { StatusBadge } from "@/components/shared/status-badge"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -292,7 +292,17 @@ export function PortfolioPage() {
           getLabel={(v) => v.title}
           onReorder={(ordered) => reorder.mutate(ordered)}
           className={GRID_CLASSES}
-          renderItem={(video, index, sortable) => <VideoCard video={video} onAction={handleAction} sortable={{ ...sortable, position: index + 1 }} />}
+          renderItem={(video, index, { handleProps, setActivatorNode, isDragging }) => (
+            <VideoCard
+              video={video}
+              onAction={handleAction}
+              reorder={{
+                position: index + 1,
+                isDragging,
+                handle: <DragHandle ref={setActivatorNode} label={`Reorder ${video.title}`} {...handleProps} />,
+              }}
+            />
+          )}
         />
       ) : (
         <div className={active.isPlaceholderData ? "opacity-60 transition-opacity" : undefined} aria-busy={active.isPlaceholderData}>

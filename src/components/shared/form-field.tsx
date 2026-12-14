@@ -18,7 +18,7 @@ interface FormFieldProps {
 
 /**
  * Label + control + description/error wrapper. Give the control
- * `aria-describedby={fieldDescribedBy(id, …)}` and `aria-invalid` for full a11y wiring.
+ * `aria-describedby={fieldDescribedBy(id, …)}` (from @/lib/a11y) and `aria-invalid` for full a11y wiring.
  */
 export function FormField({ id, label, children, description, error, required, count, maxLength, className }: FormFieldProps) {
   const over = count !== undefined && maxLength !== undefined && count > maxLength
@@ -52,10 +52,4 @@ export function FormField({ id, label, children, description, error, required, c
       ) : null}
     </div>
   )
-}
-
-export function fieldDescribedBy(id: string, { error, description }: { error?: unknown; description?: unknown }) {
-  if (error) return `${id}-error`
-  if (description) return `${id}-description`
-  return undefined
 }

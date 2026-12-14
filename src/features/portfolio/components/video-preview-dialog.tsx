@@ -1,6 +1,7 @@
 import { Film } from "lucide-react"
 
-import { featuredStatus, StatusBadge } from "@/components/shared/status-badge"
+import { StatusBadge } from "@/components/shared/status-badge"
+import { featuredStatus } from "@/lib/video-status"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { formatBytes } from "@/lib/format"
 

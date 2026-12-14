@@ -35,14 +35,14 @@ export function SortableKeyPoints() {
           getLabel={(field) => values?.[fields.indexOf(field)]?.value || `key point ${fields.indexOf(field) + 1}`}
           onReorder={(_items, from, to) => move(from, to)}
           className="space-y-2"
-          renderItem={(field, index, { handleProps, setActivatorRef, isDragging }) => {
+          renderItem={(field, index, { handleProps, setActivatorNode, isDragging }) => {
             const error = errors.key_points?.[index]?.value?.message
             const length = values?.[index]?.value?.length ?? 0
             const inputId = `key-point-${field.id}`
             return (
               <div className={cn("rounded-lg border bg-card p-1.5", isDragging && "shadow-lg ring-1 ring-border", error && "border-destructive/60")}>
                 <div className="flex items-center gap-1.5">
-                  <DragHandle ref={setActivatorRef} label={`Reorder key point ${index + 1}`} {...handleProps} />
+                  <DragHandle ref={setActivatorNode} label={`Reorder key point ${index + 1}`} {...handleProps} />
                   <span className="w-5 shrink-0 text-center text-caption font-medium text-muted-foreground tabular-nums" aria-hidden>
                     {index + 1}
                   </span>

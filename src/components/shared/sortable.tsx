@@ -1,21 +1,9 @@
-import {
-  closestCenter,
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  type Announcements,
-  type DragEndEvent,
-  type UniqueIdentifier,
-} from "@dnd-kit/core"
+import { closestCenter, DndContext, type DragEndEvent, type UniqueIdentifier } from "@dnd-kit/core"
 import { restrictToParentElement } from "@dnd-kit/modifiers"
 import {
   arrayMove,
   rectSortingStrategy,
   SortableContext,
-  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
@@ -23,31 +11,8 @@ import { CSS } from "@dnd-kit/utilities"
 import { GripVertical } from "lucide-react"
 import { forwardRef, type ComponentProps, type CSSProperties, type ReactNode } from "react"
 
+import { makeAnnouncements, SCREEN_READER_INSTRUCTIONS, useSortableSensors } from "@/components/shared/sortable-utils"
 import { cn } from "@/lib/utils"
-
-export function useSortableSensors() {
-  return useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  )
-}
-
-export const SCREEN_READER_INSTRUCTIONS = {
-  draggable:
-    "To reorder, press Space or Enter to pick up the item. Use the arrow keys to move it, then press Space or Enter again to drop it, or Escape to cancel.",
-}
-
-export function makeAnnouncements(getLabel: (id: UniqueIdentifier) => string, getPosition: (id: UniqueIdentifier) => number, total: () => number): Announcements {
-  return {
-    onDragStart: ({ active }) => `Picked up ${getLabel(active.id)}. Position ${getPosition(active.id)} of ${total()}.`,
-    onDragOver: ({ active, over }) =>
-      over ? `${getLabel(active.id)} moved to position ${getPosition(over.id)} of ${total()}.` : `${getLabel(active.id)} is no longer over a drop position.`,
-    onDragEnd: ({ active, over }) =>
-      over ? `${getLabel(active.id)} dropped at position ${getPosition(over.id)} of ${total()}.` : `${getLabel(active.id)} dropped.`,
-    onDragCancel: ({ active }) => `Reordering cancelled. ${getLabel(active.id)} returned to its original position.`,
-  }
-}
 
 /** Accessible drag handle. Spread `attributes` and `listeners` from useSortable onto it. */
 export const DragHandle = forwardRef<HTMLButtonElement, ComponentProps<"button"> & { label: string }>(function DragHandle(
@@ -75,7 +40,7 @@ export const DragHandle = forwardRef<HTMLButtonElement, ComponentProps<"button">
 
 export interface SortableRenderProps {
   handleProps: ComponentProps<"button">
-  setActivatorRef: (element: HTMLElement | null) => void
+  setActivatorNode: (element: HTMLElement | null) => void
   isDragging: boolean
 }
 
@@ -152,7 +117,7 @@ function SortableItem({ id, className, children }: { id: UniqueIdentifier; class
   }
   return (
     <div ref={setNodeRef} style={style} className={cn(className, isDragging && "opacity-90")}>
-      {children({ handleProps: { ...attributes, ...listeners }, setActivatorRef: setActivatorNodeRef, isDragging })}
+      {children({ handleProps: { ...attributes, ...listeners }, setActivatorNode: setActivatorNodeRef, isDragging })}
     </div>
   )
 }

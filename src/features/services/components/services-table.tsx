@@ -7,7 +7,8 @@ import type { CSSProperties } from "react"
 import { Link, useNavigate } from "react-router-dom"
 
 import type { Service } from "@/api/types"
-import { DragHandle, makeAnnouncements, SCREEN_READER_INSTRUCTIONS, useSortableSensors } from "@/components/shared/sortable"
+import { DragHandle } from "@/components/shared/sortable"
+import { makeAnnouncements, SCREEN_READER_INSTRUCTIONS, useSortableSensors } from "@/components/shared/sortable-utils"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
