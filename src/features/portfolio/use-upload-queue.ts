@@ -1,12 +1,25 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import { api } from "@/api"
-import { toApiError } from "@/utils/api-error"
+import { portfolioApi } from "@/api/portfolio.api"
 import { IMAGE_FORMATS_LABEL, LIMITS, VIDEO_FORMATS_LABEL } from "@/config/limits"
+import type { PortfolioVideo } from "@/types"
+import { toApiError, type ApiError } from "@/utils/api-error"
 import { validateFile } from "@/utils/file-validation"
 import { titleFromFilename } from "@/utils/formatters"
 
-export type UploadStatus = "ready" | "invalid" | "queued" | "uploading" | "success" | "error" | "cancelled"
+export type UploadStatus =
+  | "ready"
+  | "invalid"
+  | "queued"
+  /** Sending the request body; `progress` is real XHR upload progress. */
+  | "uploading"
+  /** Body fully sent; waiting for the server to store the file. */
+  | "processing"
+  /** The outcome of an attempt was unknown; checking the portfolio for the video. */
+  | "verifying"
+  | "success"
+  | "error"
+  | "cancelled"
 
 export interface UploadItem {
   id: string
@@ -18,31 +31,21 @@ export interface UploadItem {
   status: UploadStatus
   progress: number
   error: string | null
-  /** Stable per item so retries are idempotent on the backend. */
+  /** Sent as Idempotency-Key on single uploads when enabled; stable across retries. */
   idempotencyKey: string
+  /** Set while the item travels in a bulk request: progress then covers the whole batch. */
+  batchId: string | null
+  /**
+   * A previous attempt may have been stored by the server (timeout or connection loss
+   * after the body was sent). A retry checks the portfolio before uploading again.
+   */
+  needsVerification: boolean
+  /** When the last attempt started (ms), used to match a possibly stored video. */
+  attemptStartedAt: number | null
+  videoId: number | null
 }
 
-type Action =
-  | { type: "add"; items: UploadItem[] }
-  | { type: "patch"; id: string; patch: Partial<UploadItem> }
-  | { type: "remove"; id: string }
-  | { type: "queueReady" }
-  | { type: "reset" }
-
-function reducer(state: UploadItem[], action: Action): UploadItem[] {
-  switch (action.type) {
-    case "add":
-      return [...state, ...action.items]
-    case "patch":
-      return state.map((item) => (item.id === action.id ? { ...item, ...action.patch } : item))
-    case "remove":
-      return state.filter((item) => item.id !== action.id)
-    case "queueReady":
-      return state.map((item) => (item.status === "ready" ? { ...item, status: "queued", progress: 0, error: null } : item))
-    case "reset":
-      return []
-  }
-}
+type Job = { kind: "single"; key: string; itemId: string } | { kind: "bulk"; key: string; itemIds: string[] }
 
 export interface AddResult {
   added: number
@@ -50,113 +53,314 @@ export interface AddResult {
   skippedDuplicates: number
 }
 
+/** Room left for multipart boundaries and form fields under the server's request limit. */
+const BULK_HEADROOM_BYTES = 2 * 1024 * 1024
+/** Allowed clock difference between this browser and the server when matching created_at. */
+const CLOCK_SKEW_MS = 10 * 60_000
+
+function expectedTitle(item: UploadItem): string {
+  return item.title.trim() || titleFromFilename(item.file.name)
+}
+
+/** Items the bulk endpoint can store exactly as the user prepared them. */
+function isBulkCompatible(item: UploadItem): boolean {
+  return !item.thumbnail && item.title.trim() === titleFromFilename(item.file.name)
+}
+
+/** Greedy grouping within the bulk endpoint's file-count and total-size limits. */
+function planJobs(items: UploadItem[]): Job[] {
+  const jobs: Job[] = []
+  let group: UploadItem[] = []
+  let groupBytes = 0
+  const maxBytes = LIMITS.video.maxBulkBytes - BULK_HEADROOM_BYTES
+  const flush = () => {
+    if (group.length === 1) jobs.push({ kind: "single", key: group[0].id, itemId: group[0].id })
+    else if (group.length > 1) jobs.push({ kind: "bulk", key: crypto.randomUUID(), itemIds: group.map((i) => i.id) })
+    group = []
+    groupBytes = 0
+  }
+  for (const item of items) {
+    if (!isBulkCompatible(item)) {
+      jobs.push({ kind: "single", key: item.id, itemId: item.id })
+      continue
+    }
+    if (group.length >= LIMITS.video.maxFiles || groupBytes + item.file.size > maxBytes) flush()
+    group.push(item)
+    groupBytes += item.file.size
+  }
+  flush()
+  return jobs
+}
+
+function uploadErrorMessage(error: ApiError, prefix?: string): string {
+  const field = (name: string) => error.firstFieldError(prefix ? `${prefix}.${name}` : name)
+  return field("video") ?? field("thumbnail") ?? field("title") ?? error.displayMessage
+}
+
 /**
- * Client-side upload queue. Each file is sent with its own request to
- * POST /admin/portfolio (title + optional thumbnail), at most
- * LIMITS.video.concurrency at a time, with per-file progress, cancel and retry.
+ * Upload queue for portfolio videos.
+ *
+ * Strategy:
+ * - Videos with an edited title or a thumbnail go to POST /admin/portfolio one by one.
+ * - Videos that keep the file-name title and have no thumbnail are grouped into
+ *   POST /admin/portfolio/bulk-upload requests within the server's limits
+ *   (max files, max total size). Only batch-level progress exists for those.
+ * - At most LIMITS.video.concurrency requests run at once.
+ * - A file is only ever sent through one strategy per attempt; files that
+ *   succeeded are never sent again. Failed bulk items are retried individually.
+ * - When the outcome is unknown (timeout, connection loss or cancel after the body
+ *   was sent, 5xx, 409) the portfolio is fetched and searched for the video before
+ *   the item is reported as failed or uploaded again.
  */
 export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
-  const [items, dispatch] = useReducer(reducer, [])
-  const controllers = useRef(new Map<string, AbortController>())
-  const started = useRef(new Set<string>())
-  const itemsRef = useRef(items)
+  const [items, setItems] = useState<UploadItem[]>([])
+  const itemsRef = useRef<UploadItem[]>([])
+  const jobs = useRef<Job[]>([])
+  const running = useRef(new Map<string, AbortController>())
+  /** Server ids already attributed to an item, so one video never satisfies two items. */
+  const claimed = useRef(new Set<number>())
+  const successesSinceNotify = useRef(0)
+  const onBatchCompleteRef = useRef(onBatchComplete)
   useEffect(() => {
-    itemsRef.current = items
-  }, [items])
+    onBatchCompleteRef.current = onBatchComplete
+  }, [onBatchComplete])
 
-  // Revoke every remaining preview URL and abort in-flight requests on unmount.
-  useEffect(() => {
-    const activeControllers = controllers.current
-    return () => {
-      itemsRef.current.forEach((item) => item.thumbnailUrl && URL.revokeObjectURL(item.thumbnailUrl))
-      activeControllers.forEach((controller) => controller.abort())
-    }
+  const commit = useCallback((next: UploadItem[]) => {
+    itemsRef.current = next
+    setItems(next)
   }, [])
 
-  const patch = useCallback((id: string, value: Partial<UploadItem>) => dispatch({ type: "patch", id, patch: value }), [])
+  const patch = useCallback(
+    (ids: string | string[], value: Partial<UploadItem> | ((item: UploadItem) => Partial<UploadItem>)) => {
+      const set = new Set(Array.isArray(ids) ? ids : [ids])
+      commit(itemsRef.current.map((item) => (set.has(item.id) ? { ...item, ...(typeof value === "function" ? value(item) : value) } : item)))
+    },
+    [commit],
+  )
 
-  const start = useCallback(
-    async (item: UploadItem) => {
-      const controller = new AbortController()
-      controllers.current.set(item.id, controller)
-      patch(item.id, { status: "uploading", progress: 0, error: null })
-      try {
-        await api.portfolio.upload(
-          { video: item.file, title: item.title.trim() || titleFromFilename(item.file.name), thumbnail: item.thumbnail },
-          {
-            signal: controller.signal,
-            idempotencyKey: item.idempotencyKey,
-            onProgress: (progress) => patch(item.id, { progress: Math.min(progress, 99) }),
-          },
-        )
-        patch(item.id, { status: "success", progress: 100 })
-      } catch (error) {
-        const apiError = toApiError(error)
-        if (apiError.isCancelled) patch(item.id, { status: "cancelled", progress: 0 })
-        else {
-          const fieldMessage = apiError.firstFieldError("video") ?? apiError.firstFieldError("thumbnail") ?? apiError.firstFieldError("title")
-          patch(item.id, { status: "error", error: fieldMessage ?? apiError.message })
-        }
-      } finally {
-        controllers.current.delete(item.id)
-        started.current.delete(item.id)
-      }
+  const get = useCallback((id: string) => itemsRef.current.find((item) => item.id === id), [])
+
+  const markSuccess = useCallback(
+    (id: string, video: PortfolioVideo | undefined) => {
+      if (video) claimed.current.add(video.id)
+      successesSinceNotify.current += 1
+      patch(id, { status: "success", progress: 100, error: null, batchId: null, needsVerification: false, videoId: video?.id ?? null })
     },
     [patch],
   )
 
-  // Scheduler: keep up to `concurrency` uploads running.
-  useEffect(() => {
-    const running = items.filter((i) => i.status === "uploading").length + [...started.current].filter((id) => items.find((i) => i.id === id)?.status === "queued").length
-    const slots = LIMITS.video.concurrency - running
-    if (slots <= 0) return
-    items
-      .filter((i) => i.status === "queued" && !started.current.has(i.id))
-      .slice(0, slots)
-      .forEach((item) => {
-        started.current.add(item.id)
-        void start(item)
-      })
-  }, [items, start])
-
-  // Notify once a batch finishes (nothing queued or uploading, at least one success since the last notification).
-  const notifiedSuccesses = useRef(0)
-  const active = items.some((i) => i.status === "queued" || i.status === "uploading")
-  const successCount = items.filter((i) => i.status === "success").length
-  useEffect(() => {
-    if (!active && successCount > notifiedSuccesses.current) {
-      onBatchComplete?.(successCount - notifiedSuccesses.current)
-      notifiedSuccesses.current = successCount
-    }
-  }, [active, successCount, onBatchComplete])
-
-  const addFiles = useCallback((files: File[]): AddResult => {
-    const current = itemsRef.current
-    const capacity = LIMITS.video.maxFiles - current.filter((i) => i.status !== "success").length
-    let skippedDuplicates = 0
-    const fresh = files.filter((file) => {
-      const duplicate = current.some((i) => i.status !== "success" && i.file.name === file.name && i.file.size === file.size)
-      if (duplicate) skippedDuplicates += 1
-      return !duplicate
-    })
-    const accepted = fresh.slice(0, Math.max(0, capacity))
-    const newItems: UploadItem[] = accepted.map((file) => {
-      const problem = validateFile(file, LIMITS.video.accept, LIMITS.video.maxBytes, VIDEO_FORMATS_LABEL)
-      return {
-        id: crypto.randomUUID(),
-        file,
-        title: titleFromFilename(file.name),
-        thumbnail: null,
-        thumbnailUrl: null,
-        status: problem ? "invalid" : "ready",
-        progress: 0,
-        error: problem,
-        idempotencyKey: crypto.randomUUID(),
+  /**
+   * Look for videos the server may have stored. Matches on title, exact file size and
+   * a creation time after the attempt started; ids already claimed are skipped.
+   */
+  const verify = useCallback(
+    async (ids: string[], since: number, notFoundMessage: string) => {
+      patch(ids, { status: "verifying", batchId: null, error: null })
+      let videos: PortfolioVideo[]
+      try {
+        videos = await portfolioApi.list({})
+      } catch {
+        patch(ids, (item) => ({
+          status: "error",
+          needsVerification: true,
+          attemptStartedAt: since,
+          error: "We couldn't confirm whether this video was saved. Retry to check again before uploading it a second time.",
+          progress: 0,
+          ...(item.batchId ? { batchId: null } : {}),
+        }))
+        return
       }
-    })
-    if (newItems.length) dispatch({ type: "add", items: newItems })
-    return { added: newItems.length, skippedOverLimit: fresh.length - accepted.length, skippedDuplicates }
+      for (const id of ids) {
+        const item = get(id)
+        if (!item) continue
+        const match = videos.find(
+          (video) =>
+            !claimed.current.has(video.id) &&
+            video.title === expectedTitle(item) &&
+            video.file_size === item.file.size &&
+            (!video.created_at || Date.parse(video.created_at) >= since - CLOCK_SKEW_MS),
+        )
+        if (match) markSuccess(id, match)
+        else patch(id, { status: "error", needsVerification: false, error: notFoundMessage, progress: 0 })
+      }
+    },
+    [get, markSuccess, patch],
+  )
+
+  const runSingle = useCallback(
+    async (itemId: string, controller: AbortController) => {
+      const item = get(itemId)
+      if (!item) return
+      if (item.needsVerification && item.attemptStartedAt !== null) {
+        await verify([itemId], item.attemptStartedAt, "The previous attempt wasn't saved. Retry to upload it again.")
+        return
+      }
+      const startedAt = Date.now()
+      let sent = false
+      patch(itemId, { status: "uploading", progress: 0, error: null, batchId: null, attemptStartedAt: startedAt })
+      try {
+        const { data } = await portfolioApi.upload(
+          { video: item.file, title: item.title.trim() || undefined, thumbnail: item.thumbnail, is_featured: false, is_published: false },
+          {
+            signal: controller.signal,
+            idempotencyKey: item.idempotencyKey,
+            onProgress: (progress) => {
+              if (!sent) patch(itemId, { progress })
+            },
+            onSent: () => {
+              sent = true
+              patch(itemId, { status: "processing", progress: 100 })
+            },
+          },
+        )
+        markSuccess(itemId, data)
+      } catch (raw) {
+        const error = toApiError(raw)
+        if (error.kind === "conflict") {
+          patch(itemId, {
+            status: "error",
+            needsVerification: true,
+            progress: 0,
+            error: "The server is still processing an earlier attempt of this upload. Retry in a moment to check it.",
+          })
+        } else if (sent && (error.isCancelled || error.outcomeUnknown || error.kind === "server")) {
+          await verify([itemId], startedAt, error.isCancelled ? "Upload cancelled." : uploadErrorMessage(error))
+        } else if (error.isCancelled) {
+          patch(itemId, { status: "cancelled", progress: 0 })
+        } else {
+          patch(itemId, { status: "error", progress: 0, error: uploadErrorMessage(error) })
+        }
+      }
+    },
+    [get, markSuccess, patch, verify],
+  )
+
+  const runBulk = useCallback(
+    async (job: Extract<Job, { kind: "bulk" }>, controller: AbortController) => {
+      const batch = job.itemIds.map(get).filter((item): item is UploadItem => Boolean(item))
+      const ids = batch.map((item) => item.id)
+      const startedAt = Date.now()
+      let sent = false
+      patch(ids, { status: "uploading", progress: 0, error: null, batchId: job.key, attemptStartedAt: startedAt })
+      try {
+        const { result } = await portfolioApi.bulkUpload(
+          batch.map((item) => item.file),
+          {
+            signal: controller.signal,
+            idempotencyKey: job.key,
+            onProgress: (progress) => {
+              if (!sent) patch(ids, { progress })
+            },
+            onSent: () => {
+              sent = true
+              patch(ids, { status: "processing", progress: 100 })
+            },
+          },
+        )
+        // `uploaded` keeps request order with failed indexes skipped.
+        const failed = new Map(result.failed.map((entry) => [entry.index, entry.message]))
+        let next = 0
+        ids.forEach((id, index) => {
+          const message = failed.get(index)
+          if (message !== undefined) patch(id, { status: "error", progress: 0, batchId: null, error: message })
+          else markSuccess(id, result.uploaded[next++])
+        })
+      } catch (raw) {
+        const error = toApiError(raw)
+        if (error.kind === "conflict" || (sent && (error.isCancelled || error.outcomeUnknown || error.kind === "server"))) {
+          await verify(ids, startedAt, error.isCancelled ? "Upload cancelled." : "This video wasn't saved. Retry to upload it again.")
+        } else if (error.isCancelled) {
+          patch(ids, { status: "cancelled", progress: 0, batchId: null })
+        } else if (error.isValidation) {
+          // Nothing is stored when bulk validation fails; attach per-file messages where given.
+          ids.forEach((id, index) =>
+            patch(id, {
+              status: "error",
+              progress: 0,
+              batchId: null,
+              error: error.firstFieldError(`videos.${index}`) ?? error.firstFieldError("videos") ?? error.displayMessage,
+            }),
+          )
+        } else {
+          patch(ids, { status: "error", progress: 0, batchId: null, error: error.displayMessage })
+        }
+      }
+    },
+    [get, markSuccess, patch, verify],
+  )
+
+  const pump = useCallback(() => {
+    while (running.current.size < LIMITS.video.concurrency && jobs.current.length > 0) {
+      let job = jobs.current.shift() as Job
+      // Items cancelled while waiting are dropped from their job.
+      if (job.kind === "bulk") {
+        const itemIds = job.itemIds.filter((id) => get(id)?.status === "queued")
+        if (itemIds.length === 0) continue
+        job = itemIds.length === 1 ? { kind: "single", key: itemIds[0], itemId: itemIds[0] } : { ...job, itemIds }
+      } else if (get(job.itemId)?.status !== "queued") {
+        continue
+      }
+
+      const controller = new AbortController()
+      const current = job
+      running.current.set(current.key, controller)
+      const work = current.kind === "bulk" ? runBulk(current, controller) : runSingle(current.itemId, controller)
+      void work.finally(() => {
+        running.current.delete(current.key)
+        pump()
+        if (running.current.size === 0 && jobs.current.length === 0 && successesSinceNotify.current > 0) {
+          const uploaded = successesSinceNotify.current
+          successesSinceNotify.current = 0
+          onBatchCompleteRef.current?.(uploaded)
+        }
+      })
+    }
+  }, [get, runBulk, runSingle])
+
+  // Abort in-flight requests and revoke previews on unmount.
+  useEffect(() => {
+    const controllers = running.current
+    const list = itemsRef
+    return () => {
+      controllers.forEach((controller) => controller.abort())
+      list.current.forEach((item) => item.thumbnailUrl && URL.revokeObjectURL(item.thumbnailUrl))
+    }
   }, [])
+
+  const addFiles = useCallback(
+    (files: File[]): AddResult => {
+      const current = itemsRef.current
+      const capacity = LIMITS.video.maxFiles - current.filter((i) => i.status !== "success").length
+      let skippedDuplicates = 0
+      const fresh = files.filter((file) => {
+        const duplicate = current.some((i) => i.status !== "success" && i.file.name === file.name && i.file.size === file.size)
+        if (duplicate) skippedDuplicates += 1
+        return !duplicate
+      })
+      const accepted = fresh.slice(0, Math.max(0, capacity))
+      const newItems: UploadItem[] = accepted.map((file) => {
+        const problem = validateFile(file, LIMITS.video.accept, LIMITS.video.maxBytes, VIDEO_FORMATS_LABEL)
+        return {
+          id: crypto.randomUUID(),
+          file,
+          title: titleFromFilename(file.name),
+          thumbnail: null,
+          thumbnailUrl: null,
+          status: problem ? "invalid" : "ready",
+          progress: 0,
+          error: problem,
+          idempotencyKey: crypto.randomUUID(),
+          batchId: null,
+          needsVerification: false,
+          attemptStartedAt: null,
+          videoId: null,
+        }
+      })
+      if (newItems.length) commit([...current, ...newItems])
+      return { added: newItems.length, skippedOverLimit: fresh.length - accepted.length, skippedDuplicates }
+    },
+    [commit],
+  )
 
   const setTitle = useCallback((id: string, title: string) => patch(id, { title: title.slice(0, LIMITS.video.titleMax) }), [patch])
 
@@ -167,75 +371,103 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
         const problem = validateFile(file, LIMITS.service.imageAccept, LIMITS.video.thumbnailMaxBytes, IMAGE_FORMATS_LABEL)
         if (problem) return problem
       }
-      const item = itemsRef.current.find((i) => i.id === id)
+      const item = get(id)
       if (item?.thumbnailUrl) URL.revokeObjectURL(item.thumbnailUrl)
       patch(id, { thumbnail: file, thumbnailUrl: file ? URL.createObjectURL(file) : null })
       return null
     },
-    [patch],
+    [get, patch],
   )
 
-  const remove = useCallback((id: string) => {
-    const item = itemsRef.current.find((i) => i.id === id)
-    if (!item || item.status === "uploading") return
-    if (item.thumbnailUrl) URL.revokeObjectURL(item.thumbnailUrl)
-    dispatch({ type: "remove", id })
-  }, [])
+  const remove = useCallback(
+    (id: string) => {
+      const item = get(id)
+      if (!item || !["ready", "invalid", "error", "cancelled"].includes(item.status)) return
+      if (item.thumbnailUrl) URL.revokeObjectURL(item.thumbnailUrl)
+      commit(itemsRef.current.filter((i) => i.id !== id))
+    },
+    [commit, get],
+  )
 
-  const startAll = useCallback(() => dispatch({ type: "queueReady" }), [])
+  const startAll = useCallback(() => {
+    const ready = itemsRef.current.filter((item) => item.status === "ready")
+    if (!ready.length) return
+    patch(
+      ready.map((item) => item.id),
+      { status: "queued", progress: 0, error: null },
+    )
+    jobs.current.push(...planJobs(ready))
+    pump()
+  }, [patch, pump])
 
+  /** Retries always use the single-upload endpoint (after verification when needed). */
+  const retryIds = useCallback(
+    (ids: string[]) => {
+      const retryable = ids.filter((id) => ["error", "cancelled"].includes(get(id)?.status ?? ""))
+      if (!retryable.length) return
+      patch(retryable, { status: "queued", progress: 0, error: null, batchId: null })
+      jobs.current.push(...retryable.map((id): Job => ({ kind: "single", key: id, itemId: id })))
+      pump()
+    },
+    [get, patch, pump],
+  )
+
+  const retry = useCallback((id: string) => retryIds([id]), [retryIds])
+  const retryFailed = useCallback(
+    () => retryIds(itemsRef.current.filter((i) => i.status === "error" || i.status === "cancelled").map((i) => i.id)),
+    [retryIds],
+  )
+
+  /** Cancelling an item in a bulk batch cancels that whole request. */
   const cancel = useCallback(
     (id: string) => {
-      const item = itemsRef.current.find((i) => i.id === id)
+      const item = get(id)
       if (!item) return
-      if (item.status === "uploading") controllers.current.get(id)?.abort()
-      else if (item.status === "queued") patch(id, { status: "cancelled" })
+      if (item.status === "queued") patch(id, { status: "cancelled" })
+      else if (item.status === "uploading" || item.status === "processing") running.current.get(item.batchId ?? item.id)?.abort()
     },
-    [patch],
+    [get, patch],
   )
 
   const cancelAll = useCallback(() => {
-    itemsRef.current.forEach((item) => {
-      if (item.status === "queued") patch(item.id, { status: "cancelled" })
-    })
-    controllers.current.forEach((controller) => controller.abort())
-  }, [patch])
-
-  const retry = useCallback((id: string) => patch(id, { status: "queued", progress: 0, error: null }), [patch])
-
-  const retryFailed = useCallback(() => {
-    itemsRef.current.forEach((item) => {
-      if (item.status === "error" || item.status === "cancelled") patch(item.id, { status: "queued", progress: 0, error: null })
-    })
+    patch(
+      itemsRef.current.filter((item) => item.status === "queued").map((item) => item.id),
+      { status: "cancelled" },
+    )
+    jobs.current = []
+    running.current.forEach((controller) => controller.abort())
   }, [patch])
 
   const reset = useCallback(() => {
-    controllers.current.forEach((controller) => controller.abort())
+    jobs.current = []
+    running.current.forEach((controller) => controller.abort())
     itemsRef.current.forEach((item) => item.thumbnailUrl && URL.revokeObjectURL(item.thumbnailUrl))
-    started.current.clear()
-    notifiedSuccesses.current = 0
-    dispatch({ type: "reset" })
-  }, [])
+    successesSinceNotify.current = 0
+    commit([])
+  }, [commit])
 
   const summary = useMemo(() => {
-    const count = (status: UploadStatus) => items.filter((i) => i.status === status).length
-    const tracked = items.filter((i) => ["queued", "uploading", "success", "error"].includes(i.status))
+    const count = (...statuses: UploadStatus[]) => items.filter((i) => statuses.includes(i.status)).length
+    const active = count("queued", "uploading", "processing", "verifying") > 0
+    const tracked = items.filter((i) => ["queued", "uploading", "processing", "verifying", "success"].includes(i.status))
     const totalBytes = tracked.reduce((sum, i) => sum + i.file.size, 0)
-    const doneBytes = tracked.reduce((sum, i) => sum + (i.file.size * (i.status === "success" ? 100 : i.status === "error" ? 0 : i.progress)) / 100, 0)
+    const sentBytes = tracked.reduce((sum, i) => sum + (i.file.size * (i.status === "uploading" ? i.progress : i.status === "queued" ? 0 : 100)) / 100, 0)
     return {
       total: items.length,
       ready: count("ready"),
       invalid: count("invalid"),
       queued: count("queued"),
       uploading: count("uploading"),
+      processing: count("processing", "verifying"),
       success: count("success"),
       error: count("error"),
       cancelled: count("cancelled"),
       active,
-      overallProgress: totalBytes ? Math.round((doneBytes / totalBytes) * 100) : 0,
+      /** Share of the selected bytes sent to the server (not server processing time). */
+      overallProgress: totalBytes ? Math.round((sentBytes / totalBytes) * 100) : 0,
       remainingCapacity: Math.max(0, LIMITS.video.maxFiles - items.filter((i) => i.status !== "success").length),
     }
-  }, [items, active])
+  }, [items])
 
   return { items, summary, addFiles, setTitle, setThumbnail, remove, startAll, cancel, cancelAll, retry, retryFailed, reset }
 }

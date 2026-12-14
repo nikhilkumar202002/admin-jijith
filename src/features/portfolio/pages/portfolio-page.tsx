@@ -25,6 +25,7 @@ import { VideoList } from "@/features/portfolio/components/video-list"
 import { VideoPreviewDialog } from "@/features/portfolio/components/video-preview-dialog"
 import { useDeleteVideo, usePortfolio, useReorderVideos, useToggleFeatured, useTogglePublished, useUpdateVideo } from "@/features/portfolio/hooks"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
+import { getErrorMessage } from "@/utils/api-error"
 import { validateFile } from "@/utils/file-validation"
 import { pluralize } from "@/utils/formatters"
 import { readStorage, storageKeys, writeStorage } from "@/lib/storage"
@@ -99,18 +100,19 @@ export function PortfolioPage() {
       )
   }
 
-  const uploadFile = (video: PortfolioVideo, payload: VideoUpdatePayload, successMessage: string) => {
+  const updateVideo = (video: PortfolioVideo, payload: VideoUpdatePayload, onProgress?: (p: number) => void) =>
+    update.mutateAsync({ id: video.id, payload, onProgress }).catch((error: unknown) => {
+      toast.error("Couldn't update the video", { description: getErrorMessage(error) })
+      throw error
+    })
+
+  const uploadFile = (video: PortfolioVideo, payload: VideoUpdatePayload) => {
     const toastId = toast.loading(`Uploading… 0%`, { description: video.title })
     track(
       video.id,
-      update
-        .mutateAsync({
-          id: video.id,
-          payload,
-          successMessage,
-          onProgress: (p) => toast.loading(`Uploading… ${p}%`, { id: toastId, description: video.title }),
-        })
-        .finally(() => toast.dismiss(toastId)),
+      updateVideo(video, payload, (p) =>
+        toast.loading(p >= 100 ? "Saving on the server…" : `Uploading… ${p}%`, { id: toastId, description: video.title }),
+      ).finally(() => toast.dismiss(toastId)),
     )
   }
 
@@ -127,7 +129,7 @@ export function PortfolioPage() {
         fileTarget.current = video
         return replaceThumbInput.current?.click()
       case "remove-thumbnail":
-        return track(video.id, update.mutateAsync({ id: video.id, payload: { remove_thumbnail: true }, successMessage: "Thumbnail removed" }))
+        return track(video.id, updateVideo(video, { remove_thumbnail: true }))
       case "toggle-featured":
         return track(video.id, toggleFeatured.mutateAsync(video))
       case "toggle-published":
@@ -340,7 +342,7 @@ export function PortfolioPage() {
           if (!file || !video) return
           const problem = validateFile(file, LIMITS.video.accept, LIMITS.video.maxBytes, VIDEO_FORMATS_LABEL)
           if (problem) toast.error("Video not replaced", { description: problem })
-          else uploadFile(video, { video: file }, "Video replaced")
+          else uploadFile(video, { video: file })
         }}
       />
       <input
@@ -357,7 +359,7 @@ export function PortfolioPage() {
           if (!file || !video) return
           const problem = validateFile(file, LIMITS.service.imageAccept, LIMITS.video.thumbnailMaxBytes, IMAGE_FORMATS_LABEL)
           if (problem) toast.error("Thumbnail not updated", { description: problem })
-          else uploadFile(video, { thumbnail: file }, video.thumbnail_url ? "Thumbnail replaced" : "Thumbnail added")
+          else uploadFile(video, { thumbnail: file })
         }}
       />
 

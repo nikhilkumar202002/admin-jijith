@@ -1,4 +1,3 @@
-/** Centralised route paths. Always build links from here. */
 export const ROUTES = {
   root: "/",
   login: "/login",
@@ -12,5 +11,4 @@ export const ROUTES = {
   account: "/account",
 } as const
 
-/** Hash anchor used to jump to the change-password card. */
 export const CHANGE_PASSWORD_ANCHOR = "change-password"

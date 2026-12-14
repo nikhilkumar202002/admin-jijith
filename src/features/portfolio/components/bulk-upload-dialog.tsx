@@ -3,7 +3,6 @@ import {
   Ban,
   CheckCircle2,
   Clock,
-  FlaskConical,
   ImagePlus,
   Loader2,
   RotateCw,
@@ -20,7 +19,6 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
-import { IS_MOCK_API } from "@/config/env"
 import { LIMITS } from "@/config/limits"
 import { useInvalidatePortfolio } from "@/features/portfolio/hooks"
 import { useUploadQueue, type UploadItem } from "@/features/portfolio/use-upload-queue"
@@ -38,7 +36,7 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
     (uploaded: number) => {
       invalidate()
       toast.success(`${pluralize(uploaded, "video")} uploaded`, {
-        description: IS_MOCK_API ? "Simulated upload — stored in this browser tab only." : "New uploads are saved as drafts until you publish them.",
+        description: "New uploads are saved as drafts at the end of your portfolio until you publish them.",
       })
     },
     [invalidate],
@@ -79,20 +77,12 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
           <DialogHeader className="border-b p-5 text-left">
             <DialogTitle className="text-section-title">Upload videos</DialogTitle>
             <DialogDescription>
-              Add up to {LIMITS.video.maxFiles} videos at once. Titles come from the file names — edit them before uploading. New videos are saved as
-              drafts.
+              Add up to {LIMITS.video.maxFiles} videos at once. Titles come from the file names — edit them or add a thumbnail before uploading. New
+              videos are saved as drafts.
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex-1 space-y-4 overflow-y-auto p-5">
-            {IS_MOCK_API ? (
-              <p className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-muted px-3 py-2 text-meta text-warning-text">
-                <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden />
-                Development mode: uploads are simulated in this browser and are not sent to the server. Some uploads fail on purpose so you can try
-                Retry.
-              </p>
-            ) : null}
-
             {summary.remainingCapacity > 0 && !summary.active ? (
               <VideoUploader onFiles={handleFiles} remaining={summary.remainingCapacity} compact={queue.items.length > 0} />
             ) : null}
@@ -104,7 +94,9 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
                 <div className="flex items-center justify-between text-meta">
                   <span className="font-medium">
                     {summary.active
-                      ? `Uploading… ${pluralize(summary.uploading + summary.queued, "video")} remaining`
+                      ? summary.uploading + summary.queued > 0
+                        ? `Uploading… ${pluralize(summary.uploading + summary.queued + summary.processing, "video")} remaining`
+                        : `Saving ${pluralize(summary.processing, "video")} on the server…`
                       : `${summary.success} of ${summary.success + summary.error} uploaded`}
                   </span>
                   <span className="text-muted-foreground tabular-nums">{summary.overallProgress}%</span>
@@ -289,8 +281,13 @@ function QueueRow({ item, onTitle, onThumbnail, onRemove, onCancel, onRetry }: Q
         </div>
 
         <div className="flex shrink-0 items-start">
-          {item.status === "uploading" || item.status === "queued" ? (
-            <Button variant="ghost" size="icon-sm" onClick={onCancel} aria-label={`Cancel upload of ${item.title}`}>
+          {item.status === "uploading" || item.status === "processing" || item.status === "queued" ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onCancel}
+              aria-label={item.batchId && item.status !== "queued" ? `Cancel the batch upload that includes ${item.title}` : `Cancel upload of ${item.title}`}
+            >
               <X aria-hidden />
             </Button>
           ) : item.status === "error" || item.status === "cancelled" ? (
@@ -334,9 +331,28 @@ function RowStatus({ item }: { item: UploadItem }) {
     case "uploading":
       return (
         <div className="flex items-center gap-2">
-          <Progress value={item.progress} className="h-1.5 flex-1" aria-label={`Upload progress for ${item.title}`} />
+          {item.batchId ? <span className="shrink-0 text-caption text-muted-foreground">Batch</span> : null}
+          <Progress
+            value={item.progress}
+            className="h-1.5 flex-1"
+            aria-label={item.batchId ? `Batch upload progress including ${item.title}` : `Upload progress for ${item.title}`}
+          />
           <span className="w-9 text-right text-caption text-muted-foreground tabular-nums">{item.progress}%</span>
         </div>
+      )
+    case "processing":
+      return (
+        <p className="flex items-center gap-1 text-caption text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin" aria-hidden />
+          Sent · saving on the server…
+        </p>
+      )
+    case "verifying":
+      return (
+        <p className="flex items-center gap-1 text-caption text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin" aria-hidden />
+          Checking whether it was saved…
+        </p>
       )
     case "success":
       return (

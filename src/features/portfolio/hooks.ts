@@ -1,18 +1,20 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import { api, getErrorMessage } from "@/api"
+import { portfolioApi } from "@/api/portfolio.api"
 import { queryKeys } from "@/api/query-keys"
 import type { PortfolioFilters, PortfolioVideo, VideoUpdatePayload } from "@/types"
+import { ApiError, getErrorMessage } from "@/utils/api-error"
 
 export function usePortfolio(filters: PortfolioFilters) {
   return useQuery({
     queryKey: queryKeys.portfolio.list(filters),
-    queryFn: () => api.portfolio.list(filters),
+    queryFn: ({ signal }) => portfolioApi.list(filters, signal),
     placeholderData: keepPreviousData,
   })
 }
 
+/** Lists, details and dashboard counts. */
 export function useInvalidatePortfolio() {
   const queryClient = useQueryClient()
   return () => {
@@ -21,30 +23,38 @@ export function useInvalidatePortfolio() {
   }
 }
 
+/** Where a video appears on the public site, from its two flags (backend README). */
+export function visibilityNote(video: Pick<PortfolioVideo, "is_featured" | "is_published">): string {
+  if (video.is_published && video.is_featured) return "Visible on the portfolio page and the homepage."
+  if (video.is_published) return "Visible on the portfolio page."
+  if (video.is_featured) return "Featured, but hidden from the website until it is published."
+  return "Draft — hidden from the website."
+}
+
+/** Errors are handled by the edit form so field messages stay next to the inputs. */
 export function useUpdateVideo() {
   const invalidate = useInvalidatePortfolio()
+  const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, payload, onProgress }: { id: number; payload: VideoUpdatePayload; onProgress?: (p: number) => void; successMessage?: string }) =>
-      api.portfolio.update(id, payload, { onProgress }),
-    onSuccess: (video, variables) => {
+    mutationFn: ({ id, payload, onProgress }: { id: number; payload: VideoUpdatePayload; onProgress?: (p: number) => void }) =>
+      portfolioApi.update(id, payload, { onProgress }),
+    onSuccess: ({ data, message }) => {
+      queryClient.setQueryData(queryKeys.portfolio.detail(data.id), data)
       invalidate()
-      toast.success(variables.successMessage ?? "Video updated", { description: video.title })
+      toast.success(message || "Video updated", { description: data.title })
     },
-    onError: (error) => toast.error("Couldn't update the video", { description: getErrorMessage(error) }),
   })
 }
 
 export function useToggleFeatured() {
   const invalidate = useInvalidatePortfolio()
   return useMutation({
-    mutationFn: (video: PortfolioVideo) => api.portfolio.setFeatured(video.id, !video.is_featured),
-    onSuccess: (video) => {
+    mutationFn: (video: PortfolioVideo) => portfolioApi.setFeatured(video.id, !video.is_featured),
+    onSuccess: ({ data, message }) => {
       invalidate()
-      if (video.is_featured && !video.is_published) {
-        toast.success("Marked as featured", { description: "It will appear on the homepage once published." })
-      } else {
-        toast.success(video.is_featured ? "Marked as featured" : "Removed from featured", { description: video.title })
-      }
+      toast.success(message || (data.is_featured ? "Video marked as featured." : "Video removed from featured."), {
+        description: `${data.title} · ${visibilityNote(data)}`,
+      })
     },
     onError: (error) => toast.error("Couldn't update featured status", { description: getErrorMessage(error) }),
   })
@@ -53,32 +63,41 @@ export function useToggleFeatured() {
 export function useTogglePublished() {
   const invalidate = useInvalidatePortfolio()
   return useMutation({
-    mutationFn: (video: PortfolioVideo) => api.portfolio.setPublished(video.id, !video.is_published),
-    onSuccess: (video) => {
+    mutationFn: (video: PortfolioVideo) => portfolioApi.setPublished(video.id, !video.is_published),
+    onSuccess: ({ data, message }) => {
       invalidate()
-      toast.success(video.is_published ? "Video published" : "Video unpublished", { description: video.title })
+      toast.success(message || (data.is_published ? "Video published." : "Video unpublished."), {
+        description: `${data.title} · ${visibilityNote(data)}`,
+      })
     },
     onError: (error) => toast.error("Couldn't update publication status", { description: getErrorMessage(error) }),
   })
 }
 
+/** Not optimistic: the card disappears only after the server confirms. */
 export function useDeleteVideo() {
   const invalidate = useInvalidatePortfolio()
+  const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (video: PortfolioVideo) => api.portfolio.remove(video.id),
-    onSuccess: (_, video) => {
+    mutationFn: (video: PortfolioVideo) => portfolioApi.remove(video.id),
+    onSuccess: (message, video) => {
+      queryClient.removeQueries({ queryKey: queryKeys.portfolio.detail(video.id) })
       invalidate()
-      toast.success("Video deleted", { description: video.title })
+      toast.success(message || "Video deleted", { description: video.title })
     },
     onError: (error) => toast.error("Couldn't delete the video", { description: getErrorMessage(error) }),
   })
 }
 
+/**
+ * Optimistic reorder of the complete, unfiltered list (drafts included). A 422 means the
+ * list changed elsewhere (ids must include every video exactly once): roll back and refetch.
+ */
 export function useReorderVideos() {
   const queryClient = useQueryClient()
   const key = queryKeys.portfolio.list({})
   return useMutation({
-    mutationFn: (ordered: PortfolioVideo[]) => api.portfolio.reorder(ordered.map((v) => v.id)),
+    mutationFn: (ordered: PortfolioVideo[]) => portfolioApi.reorder(ordered.map((v) => v.id)),
     onMutate: async (ordered) => {
       await queryClient.cancelQueries({ queryKey: key })
       const previous = queryClient.getQueryData<PortfolioVideo[]>(key)
@@ -87,14 +106,19 @@ export function useReorderVideos() {
     },
     onError: (error, _ordered, context) => {
       if (context?.previous) queryClient.setQueryData(key, context.previous)
-      toast.error("Couldn't save the new order", { description: getErrorMessage(error) })
+      if (error instanceof ApiError && error.isValidation) {
+        toast.error("The portfolio changed since it was loaded", { description: "We reloaded the latest order. Please try again." })
+      } else {
+        toast.error("Couldn't save the new order", { description: getErrorMessage(error) })
+      }
     },
-    onSuccess: (videos) => {
-      queryClient.setQueryData(key, videos)
-      toast.success("Portfolio order saved")
+    onSuccess: ({ data, message }) => {
+      queryClient.setQueryData(key, data)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard })
+      toast.success(message || "Portfolio order saved")
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.portfolio.all, refetchType: "none" })
+    onSettled: (_data, error) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.portfolio.lists, refetchType: error ? "active" : "none" })
     },
   })
 }
