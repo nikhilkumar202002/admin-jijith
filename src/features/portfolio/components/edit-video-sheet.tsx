@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 
-import { toApiError } from "@/utils/api-error"
+import { directFields } from "@/utils/api-error"
+import { reportFormError } from "@/lib/form-errors"
 import type { PortfolioVideo, VideoUpdatePayload } from "@/types"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { FormField } from "@/components/shared/form-field"
@@ -128,11 +129,7 @@ function EditVideoForm({ video, onDone, onCancel, onDirtyChange }: EditVideoForm
       onDirtyChange(false)
       onDone()
     } catch (error) {
-      const apiError = toApiError(error)
-      for (const field of ["title", "video", "thumbnail"] as const) {
-        const message = apiError.firstFieldError(field)
-        if (message) setError(field, { message })
-      }
+      reportFormError(error, setError, directFields<EditVideoValues>(["title", "video", "thumbnail", "is_featured", "is_published"]), "Couldn't save the video")
     } finally {
       setProgress(null)
     }
@@ -276,7 +273,7 @@ function EditVideoForm({ video, onDone, onCancel, onDirtyChange }: EditVideoForm
         {progress !== null ? (
           <div className="mb-1 space-y-1.5" role="status" aria-live="polite">
             <div className="flex justify-between text-caption text-muted-foreground">
-              <span>Uploading files…</span>
+              <span>{progress >= 100 ? "Saving on the server…" : "Uploading files…"}</span>
               <span className="tabular-nums">{progress}%</span>
             </div>
             <Progress value={progress} aria-label="Upload progress" />
