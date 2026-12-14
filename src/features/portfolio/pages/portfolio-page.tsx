@@ -1,0 +1,374 @@
+import { ArrowDownUp, Check, Clapperboard, Info, LayoutGrid, List, SearchX, Upload } from "lucide-react"
+import { useCallback, useRef, useState } from "react"
+import { useSearchParams } from "react-router-dom"
+import { toast } from "sonner"
+
+import type { PortfolioFilters, PortfolioVideo, VideoUpdatePayload } from "@/api/types"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { EmptyState } from "@/components/shared/empty-state"
+import { ErrorState } from "@/components/shared/error-state"
+import { LoadingState } from "@/components/shared/loading-state"
+import { PageHeader } from "@/components/shared/page-header"
+import { SearchInput } from "@/components/shared/search-input"
+import { SortableList } from "@/components/shared/sortable"
+import { StatusBadge } from "@/components/shared/status-badge"
+import { Button } from "@/components/ui/button"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { IMAGE_FORMATS_LABEL, LIMITS, VIDEO_FORMATS_LABEL } from "@/config/limits"
+import { BulkUploadDialog } from "@/features/portfolio/components/bulk-upload-dialog"
+import { EditVideoSheet } from "@/features/portfolio/components/edit-video-sheet"
+import type { VideoAction } from "@/features/portfolio/components/video-actions-menu"
+import { VideoCard } from "@/features/portfolio/components/video-card"
+import { VideoList } from "@/features/portfolio/components/video-list"
+import { VideoPreviewDialog } from "@/features/portfolio/components/video-preview-dialog"
+import { useDeleteVideo, usePortfolio, useReorderVideos, useToggleFeatured, useTogglePublished, useUpdateVideo } from "@/features/portfolio/hooks"
+import { useDebouncedValue } from "@/hooks/use-debounced-value"
+import { validateFile } from "@/lib/files"
+import { pluralize } from "@/lib/format"
+import { readStorage, storageKeys, writeStorage } from "@/lib/storage"
+
+type PublishFilter = "all" | "published" | "draft"
+type FeaturedFilter = "all" | "featured" | "not-featured"
+type ViewMode = "grid" | "list"
+
+const GRID_CLASSES = "grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+
+export function PortfolioPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [search, setSearch] = useState("")
+  const [publishFilter, setPublishFilter] = useState<PublishFilter>("all")
+  const [featuredFilter, setFeaturedFilter] = useState<FeaturedFilter>("all")
+  const [view, setView] = useState<ViewMode>(() => (readStorage(storageKeys.portfolioView) === "list" ? "list" : "grid"))
+  const [reorderMode, setReorderMode] = useState(false)
+  const [preview, setPreview] = useState<PortfolioVideo | null>(null)
+  const [editing, setEditing] = useState<PortfolioVideo | null>(null)
+  const [toDelete, setToDelete] = useState<PortfolioVideo | null>(null)
+  const [busyIds, setBusyIds] = useState<Set<number>>(() => new Set())
+  const uploadOpen = searchParams.get("upload") === "1"
+
+  const debouncedSearch = useDebouncedValue(search.trim(), 300)
+  const filters: PortfolioFilters = {
+    ...(debouncedSearch ? { search: debouncedSearch } : {}),
+    ...(publishFilter !== "all" ? { is_published: publishFilter === "published" } : {}),
+    ...(featuredFilter !== "all" ? { is_featured: featuredFilter === "featured" } : {}),
+  }
+  const filtered = Object.keys(filters).length > 0
+
+  const all = usePortfolio({})
+  const filteredQuery = usePortfolio(filters)
+  const active = filtered ? filteredQuery : all
+  const videos = active.data
+
+  const reorder = useReorderVideos()
+  const toggleFeatured = useToggleFeatured()
+  const togglePublished = useTogglePublished()
+  const update = useUpdateVideo()
+  const remove = useDeleteVideo()
+
+  const replaceVideoInput = useRef<HTMLInputElement>(null)
+  const replaceThumbInput = useRef<HTMLInputElement>(null)
+  const fileTarget = useRef<PortfolioVideo | null>(null)
+
+  const setUploadOpen = useCallback(
+    (open: boolean) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          if (open) next.set("upload", "1")
+          else next.delete("upload")
+          return next
+        },
+        { replace: true },
+      )
+    },
+    [setSearchParams],
+  )
+
+  const track = (id: number, promise: Promise<unknown>) => {
+    setBusyIds((prev) => new Set(prev).add(id))
+    void promise
+      .catch(() => undefined)
+      .finally(() =>
+        setBusyIds((prev) => {
+          const next = new Set(prev)
+          next.delete(id)
+          return next
+        }),
+      )
+  }
+
+  const uploadFile = (video: PortfolioVideo, payload: VideoUpdatePayload, successMessage: string) => {
+    const toastId = toast.loading(`Uploading… 0%`, { description: video.title })
+    track(
+      video.id,
+      update
+        .mutateAsync({
+          id: video.id,
+          payload,
+          successMessage,
+          onProgress: (p) => toast.loading(`Uploading… ${p}%`, { id: toastId, description: video.title }),
+        })
+        .finally(() => toast.dismiss(toastId)),
+    )
+  }
+
+  const handleAction = (action: VideoAction, video: PortfolioVideo) => {
+    switch (action) {
+      case "preview":
+        return setPreview(video)
+      case "edit":
+        return setEditing(video)
+      case "replace-video":
+        fileTarget.current = video
+        return replaceVideoInput.current?.click()
+      case "replace-thumbnail":
+        fileTarget.current = video
+        return replaceThumbInput.current?.click()
+      case "remove-thumbnail":
+        return track(video.id, update.mutateAsync({ id: video.id, payload: { remove_thumbnail: true }, successMessage: "Thumbnail removed" }))
+      case "toggle-featured":
+        return track(video.id, toggleFeatured.mutateAsync(video))
+      case "toggle-published":
+        return track(video.id, togglePublished.mutateAsync(video))
+      case "delete":
+        return setToDelete(video)
+    }
+  }
+
+  const clearFilters = () => {
+    setSearch("")
+    setPublishFilter("all")
+    setFeaturedFilter("all")
+  }
+
+  const changeView = (next: string) => {
+    if (next !== "grid" && next !== "list") return
+    setView(next)
+    writeStorage(storageKeys.portfolioView, next)
+  }
+
+  const total = all.data?.length
+  const uploadButton = (
+    <Button variant="brand" onClick={() => setUploadOpen(true)}>
+      <Upload aria-hidden />
+      Upload Videos
+    </Button>
+  )
+
+  const reorderToggle = (
+    <Button
+      variant={reorderMode ? "default" : "outline"}
+      onClick={() => setReorderMode((v) => !v)}
+      disabled={!reorderMode && (filtered || !all.data || all.data.length < 2)}
+      aria-pressed={reorderMode}
+    >
+      {reorderMode ? <Check aria-hidden /> : <ArrowDownUp aria-hidden />}
+      {reorderMode ? "Done" : "Reorder"}
+    </Button>
+  )
+
+  return (
+    <>
+      <PageHeader
+        title="Portfolio"
+        description={
+          <>
+            {total === undefined ? "Manage the videos on your website." : `${pluralize(total, "video")} · Manage the videos on your website.`}
+          </>
+        }
+        actions={uploadButton}
+      />
+
+      {reorderMode ? (
+        <div className="mb-4 flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-card sm:flex-row sm:items-center">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-foreground">
+            <ArrowDownUp className="size-4" aria-hidden />
+          </span>
+          <div className="flex-1">
+            <p className="text-body font-medium">Reorder mode</p>
+            <p className="text-meta text-muted-foreground">
+              Drag videos into the order you want on your website — or focus a handle, press Space, then use the arrow keys. Each change is saved
+              automatically.
+            </p>
+          </div>
+          {reorderToggle}
+        </div>
+      ) : (
+        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+          <SearchInput value={search} onChange={setSearch} placeholder="Search videos…" label="Search videos by title" className="lg:max-w-xs" />
+          <div className="grid grid-cols-2 gap-3 sm:flex">
+            <Select value={publishFilter} onValueChange={(v) => setPublishFilter(v as PublishFilter)}>
+              <SelectTrigger className="w-full sm:w-40" aria-label="Filter by publication status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="published">Published</SelectItem>
+                <SelectItem value="draft">Drafts</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={featuredFilter} onValueChange={(v) => setFeaturedFilter(v as FeaturedFilter)}>
+              <SelectTrigger className="w-full sm:w-40" aria-label="Filter by featured status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All videos</SelectItem>
+                <SelectItem value="featured">Featured</SelectItem>
+                <SelectItem value="not-featured">Not featured</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex items-center gap-2 lg:ml-auto">
+            <ToggleGroup type="single" variant="outline" value={view} onValueChange={changeView} aria-label="View">
+              <ToggleGroupItem value="grid" aria-label="Grid view" className="h-9 w-9">
+                <LayoutGrid aria-hidden />
+              </ToggleGroupItem>
+              <ToggleGroupItem value="list" aria-label="List view" className="h-9 w-9">
+                <List aria-hidden />
+              </ToggleGroupItem>
+            </ToggleGroup>
+            {filtered ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span tabIndex={0} className="rounded-lg">
+                    {reorderToggle}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>Clear the search and filters to reorder the full portfolio.</TooltipContent>
+              </Tooltip>
+            ) : (
+              reorderToggle
+            )}
+          </div>
+        </div>
+      )}
+
+      {!reorderMode ? (
+        <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-meta text-muted-foreground">
+          <Info className="size-4 shrink-0" aria-hidden />
+          <span>Only videos that are both featured and published appear on your homepage.</span>
+          <span className="flex flex-wrap items-center gap-2">
+            <StatusBadge status="featured" label="Featured · On homepage" />
+            <StatusBadge status="featured-hidden" />
+          </span>
+        </div>
+      ) : null}
+
+      {active.isError ? (
+        <ErrorState description="We couldn't load your portfolio." onRetry={() => void active.refetch()} retrying={active.isRefetching} />
+      ) : active.isPending ? (
+        view === "grid" || reorderMode ? (
+          <LoadingState variant="grid" rows={8} label="Loading videos…" />
+        ) : (
+          <LoadingState variant="table" rows={6} label="Loading videos…" />
+        )
+      ) : !videos || videos.length === 0 ? (
+        filtered ? (
+          <EmptyState
+            icon={SearchX}
+            title="No matching videos"
+            description="Try a different title or clear the filters."
+            action={
+              <Button variant="outline" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            icon={Clapperboard}
+            title="Your portfolio is empty"
+            description={`Upload ${VIDEO_FORMATS_LABEL} videos to showcase your work. You can upload up to ${LIMITS.video.maxFiles} at a time.`}
+            action={uploadButton}
+          />
+        )
+      ) : reorderMode ? (
+        <SortableList
+          items={videos}
+          layout="grid"
+          getId={(v) => v.id}
+          getLabel={(v) => v.title}
+          onReorder={(ordered) => reorder.mutate(ordered)}
+          className={GRID_CLASSES}
+          renderItem={(video, index, sortable) => <VideoCard video={video} onAction={handleAction} sortable={{ ...sortable, position: index + 1 }} />}
+        />
+      ) : (
+        <div className={active.isPlaceholderData ? "opacity-60 transition-opacity" : undefined} aria-busy={active.isPlaceholderData}>
+          {filtered ? (
+            <p className="mb-3 text-meta text-muted-foreground" aria-live="polite">
+              {pluralize(videos.length, "video")} found
+            </p>
+          ) : null}
+          {view === "grid" ? (
+            <ul className={GRID_CLASSES} aria-label="Portfolio videos">
+              {videos.map((video) => (
+                <li key={video.id}>
+                  <VideoCard video={video} onAction={handleAction} busy={busyIds.has(video.id)} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <VideoList videos={videos} onAction={handleAction} busyIds={busyIds} />
+          )}
+        </div>
+      )}
+
+      {/* Hidden inputs used by the "Replace video" and "Replace thumbnail" actions. */}
+      <input
+        ref={replaceVideoInput}
+        type="file"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        accept=".mp4,.webm,video/mp4,video/webm"
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          const video = fileTarget.current
+          event.target.value = ""
+          if (!file || !video) return
+          const problem = validateFile(file, LIMITS.video.accept, LIMITS.video.maxBytes, VIDEO_FORMATS_LABEL)
+          if (problem) toast.error("Video not replaced", { description: problem })
+          else uploadFile(video, { video: file }, "Video replaced")
+        }}
+      />
+      <input
+        ref={replaceThumbInput}
+        type="file"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          const video = fileTarget.current
+          event.target.value = ""
+          if (!file || !video) return
+          const problem = validateFile(file, LIMITS.service.imageAccept, LIMITS.video.thumbnailMaxBytes, IMAGE_FORMATS_LABEL)
+          if (problem) toast.error("Thumbnail not updated", { description: problem })
+          else uploadFile(video, { thumbnail: file }, video.thumbnail_url ? "Thumbnail replaced" : "Thumbnail added")
+        }}
+      />
+
+      <BulkUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} />
+      <VideoPreviewDialog video={preview} onOpenChange={(open) => !open && setPreview(null)} />
+      <EditVideoSheet video={editing} onOpenChange={(open) => !open && setEditing(null)} />
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        onOpenChange={(open) => !open && setToDelete(null)}
+        title="Delete this video?"
+        description={
+          <>
+            <strong className="font-medium text-foreground">{toDelete?.title}</strong> and its thumbnail will be permanently deleted and removed from
+            your website. This can't be undone.
+          </>
+        }
+        confirmLabel="Delete video"
+        destructive
+        loading={remove.isPending}
+        onConfirm={() => toDelete && remove.mutate(toDelete, { onSuccess: () => setToDelete(null) })}
+      />
+    </>
+  )
+}
