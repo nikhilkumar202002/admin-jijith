@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { CHANGE_PASSWORD_ANCHOR, ROUTES } from "@/config/routes"
 import { useAuth } from "@/features/auth/auth-context"
-import { initials } from "@/lib/format"
+import { initials } from "@/utils/formatters"
 
 export function UserMenu() {
   const { user, logout } = useAuth()

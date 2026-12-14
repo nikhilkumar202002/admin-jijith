@@ -4,10 +4,11 @@ import { createBrowserRouter, Navigate } from "react-router-dom"
 import { AdminLayout } from "@/components/layout/admin-layout"
 import type { RouteHandle } from "@/components/layout/breadcrumbs"
 import { ROUTES } from "@/config/routes"
-import { GuestRoute, ProtectedRoute, RootRedirect } from "@/features/auth/components/protected-route"
+import { GuestRoute } from "@/routes/guest-route"
+import { ProtectedRoute, RootRedirect } from "@/routes/protected-route"
 import { LoginPage } from "@/features/auth/pages/login-page"
 import { NotFoundPage } from "@/pages/not-found-page"
-import { PageFallback } from "@/router/page-fallback"
+import { PageFallback } from "@/routes/page-fallback"
 
 /** Code-split page: renders the lazily loaded component inside a skeleton Suspense boundary. */
 function page(loader: () => Promise<ComponentType>) {

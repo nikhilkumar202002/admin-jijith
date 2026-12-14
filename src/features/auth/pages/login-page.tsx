@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { useLocation, useNavigate } from "react-router-dom"
 
-import { toApiError } from "@/api/errors"
+import { toApiError } from "@/utils/api-error"
 import { Wordmark } from "@/components/layout/wordmark"
 import { FormField } from "@/components/shared/form-field"
 import { fieldDescribedBy } from "@/lib/a11y"

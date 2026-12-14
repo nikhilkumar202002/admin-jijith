@@ -3,7 +3,7 @@ import { toast } from "sonner"
 
 import { api, getErrorMessage } from "@/api"
 import { queryKeys } from "@/api/query-keys"
-import type { Service, ServiceFilters, ServiceWritePayload } from "@/api/types"
+import type { Service, ServiceFilters, ServiceWritePayload } from "@/types"
 
 export function useServices(filters: ServiceFilters) {
   return useQuery({

@@ -3,8 +3,8 @@ import { AlertCircle, Info, Loader2 } from "lucide-react"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 
-import { toApiError } from "@/api/errors"
-import type { SiteSettings } from "@/api/types"
+import { toApiError } from "@/utils/api-error"
+import type { SiteSettings } from "@/types"
 import { FormField } from "@/components/shared/form-field"
 import { fieldDescribedBy } from "@/lib/a11y"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input"
 import { LIMITS } from "@/config/limits"
 import { useUpdateContact } from "@/features/settings/hooks"
 import { contactSchema, type ContactValues } from "@/features/settings/schemas"
-import { formatRelative } from "@/lib/format"
+import { formatRelative } from "@/utils/formatters"
 
 export function ContactCard({ settings }: { settings: SiteSettings }) {
   const update = useUpdateContact()

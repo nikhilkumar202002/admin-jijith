@@ -2,7 +2,7 @@ import { UploadCloud, type LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { useDropzone } from "react-dropzone"
 
-import { toDropzoneAccept } from "@/lib/files"
+import { toDropzoneAccept } from "@/utils/file-validation"
 import { cn } from "@/lib/utils"
 
 interface FileDropzoneProps {

@@ -3,7 +3,7 @@ import { toast } from "sonner"
 
 import { api, getErrorMessage } from "@/api"
 import { queryKeys } from "@/api/query-keys"
-import type { PortfolioFilters, PortfolioVideo, VideoUpdatePayload } from "@/api/types"
+import type { PortfolioFilters, PortfolioVideo, VideoUpdatePayload } from "@/types"
 
 export function usePortfolio(filters: PortfolioFilters) {
   return useQuery({

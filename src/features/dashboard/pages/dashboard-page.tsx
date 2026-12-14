@@ -17,7 +17,7 @@ import {
 import { useState } from "react"
 import { Link } from "react-router-dom"
 
-import type { DashboardVideo } from "@/api/types"
+import type { DashboardVideo } from "@/types"
 import { EmptyState } from "@/components/shared/empty-state"
 import { ErrorState } from "@/components/shared/error-state"
 import { LoadingState } from "@/components/shared/loading-state"
@@ -33,7 +33,7 @@ import { useAuth } from "@/features/auth/auth-context"
 import { useDashboard } from "@/features/dashboard/hooks"
 import { VideoPreviewDialog } from "@/features/portfolio/components/video-preview-dialog"
 import { VideoThumbnail } from "@/features/portfolio/components/video-thumbnail"
-import { formatBytes, formatDate, pluralize } from "@/lib/format"
+import { formatBytes, formatDate, pluralize } from "@/utils/formatters"
 
 function greeting(): string {
   const hour = new Date().getHours()

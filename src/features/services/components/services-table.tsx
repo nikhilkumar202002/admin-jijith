@@ -6,7 +6,7 @@ import { ImageIcon, MoreHorizontal, Pencil, Power, PowerOff, Trash2 } from "luci
 import type { CSSProperties } from "react"
 import { Link, useNavigate } from "react-router-dom"
 
-import type { Service } from "@/api/types"
+import type { Service } from "@/types"
 import { DragHandle } from "@/components/shared/sortable"
 import { makeAnnouncements, SCREEN_READER_INSTRUCTIONS, useSortableSensors } from "@/components/shared/sortable-utils"
 import { Button } from "@/components/ui/button"
@@ -21,7 +21,7 @@ import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ROUTES } from "@/config/routes"
-import { formatDate, formatRelative } from "@/lib/format"
+import { formatDate, formatRelative } from "@/utils/formatters"
 import { cn } from "@/lib/utils"
 
 interface ServicesTableProps {

@@ -1,6 +1,6 @@
 import { Eye, EyeOff, FileVideo, ImageMinus, ImagePlus, MoreHorizontal, Pencil, Play, Star, StarOff, Trash2 } from "lucide-react"
 
-import type { PortfolioVideo } from "@/api/types"
+import type { PortfolioVideo } from "@/types"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,

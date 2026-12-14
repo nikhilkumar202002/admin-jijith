@@ -3,7 +3,6 @@ import { endpoints } from "@/api/endpoints"
 import type { Saved } from "@/api/services.api"
 import type { ApiMessageResponse, ApiResponse, UploadOptions } from "@/types/api.types"
 import type { BulkUploadResult, PortfolioFilters, PortfolioVideo, VideoUpdatePayload, VideoUploadPayload } from "@/types/portfolio.types"
-import { ApiError } from "@/utils/api-error"
 import { toFormData } from "@/utils/form-data"
 
 function filtersToParams(filters: PortfolioFilters) {
@@ -36,25 +35,16 @@ export const portfolioApi = {
     return { data: data.data, message: data.message ?? "" }
   },
   /**
-   * Bulk upload (`videos[n]`). Titles come from file names; no thumbnails.
-   * Resolves for full (201) and partial (200) success; a 500 where nothing was
-   * stored still carries per-file failures, so it is returned rather than thrown.
+   * Bulk upload (`videos[n]`): titles come from file names, no thumbnails, saved as drafts.
+   * Resolves on full (201) and partial (200) success — check `result.failed`.
+   * Rejects when nothing was stored (500) or the request failed as a whole.
+   * Progress covers the combined request body, not individual files.
    */
   async bulkUpload(files: File[], options: UploadOptions = {}): Promise<{ result: BulkUploadResult; message: string }> {
-    try {
-      const { data } = await http.post<ApiResponse<BulkUploadResult>>(endpoints.portfolio.bulkUpload, toFormData({}, {}), {
-        ...uploadConfig(options),
-        data: undefined,
-        transformRequest: () => {
-          const form = new FormData()
-          files.forEach((file, index) => form.append(`videos[${index}]`, file))
-          return form
-        },
-      })
-      return { result: data.data, message: data.message ?? "" }
-    } catch (error) {
-      throw error instanceof ApiError ? error : new ApiError("Upload failed.")
-    }
+    const form = new FormData()
+    files.forEach((file, index) => form.append(`videos[${index}]`, file))
+    const { data } = await http.post<ApiResponse<BulkUploadResult>>(endpoints.portfolio.bulkUpload, form, uploadConfig(options))
+    return { result: data.data, message: data.message ?? "" }
   },
   /** JSON for metadata-only changes; multipart POST + _method=PATCH when files are sent. */
   async update(id: number, payload: VideoUpdatePayload, options: UploadOptions = {}): Promise<Saved<PortfolioVideo>> {

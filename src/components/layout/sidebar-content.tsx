@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { env } from "@/config/env"
 import { NAV_GROUPS } from "@/config/navigation"
 import { useAuth } from "@/features/auth/auth-context"
-import { initials } from "@/lib/format"
+import { initials } from "@/utils/formatters"
 import { cn } from "@/lib/utils"
 
 interface SidebarContentProps {

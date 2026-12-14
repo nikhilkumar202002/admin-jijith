@@ -24,7 +24,7 @@ import { IS_MOCK_API } from "@/config/env"
 import { LIMITS } from "@/config/limits"
 import { useInvalidatePortfolio } from "@/features/portfolio/hooks"
 import { useUploadQueue, type UploadItem } from "@/features/portfolio/use-upload-queue"
-import { formatBytes, pluralize } from "@/lib/format"
+import { formatBytes, pluralize } from "@/utils/formatters"
 import { cn } from "@/lib/utils"
 
 interface BulkUploadDialogProps {

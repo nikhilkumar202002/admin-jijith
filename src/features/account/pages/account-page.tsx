@@ -7,7 +7,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChangePasswordCard } from "@/features/account/components/change-password-card"
 import { useAuth } from "@/features/auth/auth-context"
-import { initials } from "@/lib/format"
+import { initials } from "@/utils/formatters"
 
 export function AccountPage() {
   const { user } = useAuth()

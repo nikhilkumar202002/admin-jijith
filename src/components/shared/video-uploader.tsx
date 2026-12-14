@@ -2,7 +2,7 @@ import { Film } from "lucide-react"
 
 import { FileDropzone } from "@/components/shared/file-dropzone"
 import { LIMITS, VIDEO_FORMATS_LABEL } from "@/config/limits"
-import { formatBytes } from "@/lib/format"
+import { formatBytes } from "@/utils/formatters"
 
 interface VideoUploaderProps {
   onFiles: (files: File[]) => void

@@ -3,7 +3,7 @@ import { toast } from "sonner"
 
 import { api, getErrorMessage } from "@/api"
 import { queryKeys } from "@/api/query-keys"
-import type { ContactPayload, SiteSettings } from "@/api/types"
+import type { ContactPayload, SiteSettings } from "@/types"
 
 export function useSiteSettings() {
   return useQuery({ queryKey: queryKeys.settings, queryFn: () => api.settings.get() })

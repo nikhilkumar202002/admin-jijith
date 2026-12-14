@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react"
 
 import { api } from "@/api"
-import { toApiError } from "@/api/errors"
+import { toApiError } from "@/utils/api-error"
 import { IMAGE_FORMATS_LABEL, LIMITS, VIDEO_FORMATS_LABEL } from "@/config/limits"
-import { validateFile } from "@/lib/files"
-import { titleFromFilename } from "@/lib/format"
+import { validateFile } from "@/utils/file-validation"
+import { titleFromFilename } from "@/utils/formatters"
 
 export type UploadStatus = "ready" | "invalid" | "queued" | "uploading" | "success" | "error" | "cancelled"
 

@@ -2,7 +2,7 @@ import { Info, Layers, Plus, SearchX } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 
-import type { Service } from "@/api/types"
+import type { Service } from "@/types"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { EmptyState } from "@/components/shared/empty-state"
 import { ErrorState } from "@/components/shared/error-state"
@@ -15,7 +15,7 @@ import { ROUTES } from "@/config/routes"
 import { ServicesTable } from "@/features/services/components/services-table"
 import { useDeleteService, useReorderServices, useServices, useToggleServiceActive } from "@/features/services/hooks"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
-import { pluralize } from "@/lib/format"
+import { pluralize } from "@/utils/formatters"
 
 type StatusFilter = "all" | "active" | "inactive"
 

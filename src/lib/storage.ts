@@ -1,12 +1,10 @@
-/** Namespaced, exception-safe localStorage helpers for UI preferences and the auth token. */
+/** Namespaced, exception-safe localStorage helpers for non-sensitive UI preferences only. */
 const PREFIX = "jijith-cms:"
 
 export const storageKeys = {
   theme: "theme",
   sidebarCollapsed: "sidebar-collapsed",
   portfolioView: "portfolio-view",
-  authToken: "auth-token",
-  authExpiresAt: "auth-expires-at",
 } as const
 
 export function readStorage(key: string): string | null {

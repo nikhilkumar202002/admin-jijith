@@ -2,14 +2,14 @@ import { Download, ExternalLink, Eye, FileText, RefreshCw, Trash2, X } from "luc
 import { useState } from "react"
 
 import { api } from "@/api"
-import type { SiteSettings } from "@/api/types"
+import type { SiteSettings } from "@/types"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { PdfUploader } from "@/components/shared/pdf-uploader"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useRemoveCv, useUploadCv } from "@/features/settings/hooks"
-import { fileNameFromUrl } from "@/lib/files"
+import { fileNameFromUrl } from "@/utils/file-validation"
 
 export function ResumeCard({ settings }: { settings: SiteSettings }) {
   const upload = useUploadCv()

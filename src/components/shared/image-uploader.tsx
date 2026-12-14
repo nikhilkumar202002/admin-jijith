@@ -6,8 +6,8 @@ import { FileDropzone } from "@/components/shared/file-dropzone"
 import { Button } from "@/components/ui/button"
 import { IMAGE_FORMATS_LABEL, LIMITS } from "@/config/limits"
 import { useObjectUrl } from "@/hooks/use-object-url"
-import { validateFile } from "@/lib/files"
-import { formatBytes } from "@/lib/format"
+import { validateFile } from "@/utils/file-validation"
+import { formatBytes } from "@/utils/formatters"
 import { cn } from "@/lib/utils"
 
 interface ImageUploaderProps {

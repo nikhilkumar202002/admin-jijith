@@ -1,11 +1,11 @@
 import type { ReactNode } from "react"
 
-import type { PortfolioVideo } from "@/api/types"
+import type { PortfolioVideo } from "@/types"
 import { StatusBadge } from "@/components/shared/status-badge"
 import { featuredStatus } from "@/lib/video-status"
 import { VideoActionsMenu, type VideoAction } from "@/features/portfolio/components/video-actions-menu"
 import { VideoThumbnail } from "@/features/portfolio/components/video-thumbnail"
-import { formatBytes, formatDate } from "@/lib/format"
+import { formatBytes, formatDate } from "@/utils/formatters"
 import { cn } from "@/lib/utils"
 
 interface VideoCardProps {

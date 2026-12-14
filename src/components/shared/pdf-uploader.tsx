@@ -4,8 +4,8 @@ import { toast } from "sonner"
 import { FileDropzone } from "@/components/shared/file-dropzone"
 import { Progress } from "@/components/ui/progress"
 import { LIMITS } from "@/config/limits"
-import { validateFile } from "@/lib/files"
-import { formatBytes } from "@/lib/format"
+import { validateFile } from "@/utils/file-validation"
+import { formatBytes } from "@/utils/formatters"
 
 interface PdfUploaderProps {
   onSelect: (file: File) => void

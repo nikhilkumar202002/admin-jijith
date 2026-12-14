@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 
-import { toApiError } from "@/api/errors"
-import type { PortfolioVideo, VideoUpdatePayload } from "@/api/types"
+import { toApiError } from "@/utils/api-error"
+import type { PortfolioVideo, VideoUpdatePayload } from "@/types"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { FormField } from "@/components/shared/form-field"
 import { fieldDescribedBy } from "@/lib/a11y"
@@ -19,8 +19,8 @@ import { Switch } from "@/components/ui/switch"
 import { LIMITS, VIDEO_FORMATS_LABEL } from "@/config/limits"
 import { useUpdateVideo } from "@/features/portfolio/hooks"
 import { editVideoSchema, type EditVideoValues } from "@/features/portfolio/schemas"
-import { validateFile } from "@/lib/files"
-import { formatBytes } from "@/lib/format"
+import { validateFile } from "@/utils/file-validation"
+import { formatBytes } from "@/utils/formatters"
 
 interface EditVideoSheetProps {
   video: PortfolioVideo | null
