@@ -5,9 +5,9 @@ import { useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 
-import { api } from "@/api"
-import { toApiError } from "@/utils/api-error"
+import { authApi } from "@/api/auth.api"
 import type { ChangePasswordPayload } from "@/types"
+import { applyServerErrors, directFields, toApiError } from "@/utils/api-error"
 import { FormField } from "@/components/shared/form-field"
 import { fieldDescribedBy } from "@/lib/a11y"
 import { PasswordInput } from "@/components/shared/password-input"
@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils"
 export function ChangePasswordCard() {
   const { endSession } = useAuth()
   const [formError, setFormError] = useState<string | null>(null)
-  const changePassword = useMutation({ mutationFn: (payload: ChangePasswordPayload) => api.auth.changePassword(payload) })
+  const changePassword = useMutation({ mutationFn: (payload: ChangePasswordPayload) => authApi.changePassword(payload) })
 
   const {
     register,
@@ -40,20 +40,22 @@ export function ChangePasswordCard() {
     setFormError(null)
     try {
       const message = await changePassword.mutateAsync(values)
-      toast.success("Password changed", { description: message })
+      toast.success(message || "Password changed. Please sign in again.")
       // The backend revokes every token, so this session is over.
       endSession("password-changed")
     } catch (error) {
       const apiError = toApiError(error)
-      let mapped = false
-      for (const field of ["current_password", "password", "password_confirmation"] as const) {
-        const message = apiError.firstFieldError(field)
-        if (message) {
-          setError(field, { message })
-          mapped = true
-        }
+      if (apiError.isCancelled || apiError.kind === "unauthorized") return
+      if (apiError.isValidation) {
+        const unmapped = applyServerErrors(
+          apiError,
+          setError,
+          directFields<ChangePasswordValues>(["current_password", "password", "password_confirmation"]),
+        )
+        setFormError(unmapped[0] ?? null)
+      } else {
+        setFormError(apiError.displayMessage)
       }
-      if (!mapped) setFormError(apiError.message)
     }
   })
 

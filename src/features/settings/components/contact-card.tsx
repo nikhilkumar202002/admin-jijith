@@ -3,9 +3,10 @@ import { AlertCircle, Info, Loader2 } from "lucide-react"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 
-import { toApiError } from "@/utils/api-error"
-import type { SiteSettings } from "@/types"
+import type { ContactPayload, SiteSettings } from "@/types"
+import { applyServerErrors, directFields, toApiError } from "@/utils/api-error"
 import { FormField } from "@/components/shared/form-field"
+import { UnsavedChangesDialog } from "@/components/shared/unsaved-changes-dialog"
 import { fieldDescribedBy } from "@/lib/a11y"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -14,6 +15,7 @@ import { Input } from "@/components/ui/input"
 import { LIMITS } from "@/config/limits"
 import { useUpdateContact } from "@/features/settings/hooks"
 import { contactSchema, type ContactValues } from "@/features/settings/schemas"
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes"
 import { formatRelative } from "@/utils/formatters"
 
 export function ContactCard({ settings }: { settings: SiteSettings }) {
@@ -24,24 +26,33 @@ export function ContactCard({ settings }: { settings: SiteSettings }) {
     handleSubmit,
     reset,
     setError,
-    formState: { errors, isDirty, isSubmitting },
+    formState: { errors, isDirty, isSubmitting, dirtyFields },
   } = useForm<ContactValues>({
     resolver: zodResolver(contactSchema),
     defaultValues: { phone: settings.phone ?? "", email: settings.email ?? "" },
   })
 
+  const { blocker } = useUnsavedChanges(isDirty && !isSubmitting)
+
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null)
     try {
-      const saved = await update.mutateAsync(values)
-      reset({ phone: saved.phone ?? "", email: saved.email ?? "" })
+      // Partial update: only send fields that changed.
+      const payload: ContactPayload = {}
+      if (dirtyFields.phone) payload.phone = values.phone.trim()
+      if (dirtyFields.email) payload.email = values.email.trim()
+      const { data } = await update.mutateAsync(payload)
+      reset({ phone: data.phone ?? "", email: data.email ?? "" })
     } catch (error) {
+      // Values stay in the form; the user can fix and resubmit.
       const apiError = toApiError(error)
-      for (const field of ["phone", "email"] as const) {
-        const message = apiError.firstFieldError(field)
-        if (message) setError(field, { message })
+      if (apiError.isCancelled || apiError.kind === "unauthorized") return
+      if (apiError.isValidation) {
+        const unmapped = applyServerErrors(apiError, setError, directFields<ContactValues>(["phone", "email"]))
+        setFormError(unmapped[0] ?? null)
+      } else {
+        setFormError(apiError.displayMessage)
       }
-      setFormError(apiError.message)
     }
   })
 
@@ -107,6 +118,7 @@ export function ContactCard({ settings }: { settings: SiteSettings }) {
           </div>
         </CardFooter>
       </form>
+      <UnsavedChangesDialog blocker={blocker} />
     </Card>
   )
 }
