@@ -1,0 +1,363 @@
+import {
+  AlertCircle,
+  Ban,
+  CheckCircle2,
+  Clock,
+  FlaskConical,
+  ImagePlus,
+  Loader2,
+  RotateCw,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react"
+import { useCallback, useRef, useState } from "react"
+import { toast } from "sonner"
+
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { VideoUploader } from "@/components/shared/video-uploader"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Progress } from "@/components/ui/progress"
+import { IS_MOCK_API } from "@/config/env"
+import { LIMITS } from "@/config/limits"
+import { useInvalidatePortfolio } from "@/features/portfolio/hooks"
+import { useUploadQueue, type UploadItem } from "@/features/portfolio/use-upload-queue"
+import { formatBytes, pluralize } from "@/lib/format"
+import { cn } from "@/lib/utils"
+
+interface BulkUploadDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) {
+  const invalidate = useInvalidatePortfolio()
+  const onBatchComplete = useCallback(
+    (uploaded: number) => {
+      invalidate()
+      toast.success(`${pluralize(uploaded, "video")} uploaded`, {
+        description: IS_MOCK_API ? "Simulated upload — stored in this browser tab only." : "New uploads are saved as drafts until you publish them.",
+      })
+    },
+    [invalidate],
+  )
+  const queue = useUploadQueue(onBatchComplete)
+  const { summary } = queue
+  const [confirmClose, setConfirmClose] = useState(false)
+
+  const handleFiles = (files: File[]) => {
+    const result = queue.addFiles(files)
+    if (result.skippedOverLimit) {
+      toast.warning(`You can upload up to ${LIMITS.video.maxFiles} videos at a time`, {
+        description: `${pluralize(result.skippedOverLimit, "file")} not added.`,
+      })
+    }
+    if (result.skippedDuplicates) toast.info(`${pluralize(result.skippedDuplicates, "duplicate file")} skipped`)
+  }
+
+  const close = () => {
+    queue.reset()
+    onOpenChange(false)
+  }
+
+  const requestClose = (next: boolean) => {
+    if (next) return onOpenChange(true)
+    if (summary.active) setConfirmClose(true)
+    else if (summary.ready > 0) setConfirmClose(true)
+    else close()
+  }
+
+  const finished = !summary.active && (summary.success > 0 || summary.error > 0)
+  const canStart = summary.ready > 0 && !summary.active
+
+  return (
+    <>
+      <Dialog open={open} onOpenChange={requestClose}>
+        <DialogContent className="flex max-h-[min(92dvh,860px)] flex-col gap-0 p-0 sm:max-w-2xl" onInteractOutside={(e) => e.preventDefault()}>
+          <DialogHeader className="border-b p-5 text-left">
+            <DialogTitle className="text-section-title">Upload videos</DialogTitle>
+            <DialogDescription>
+              Add up to {LIMITS.video.maxFiles} videos at once. Titles come from the file names — edit them before uploading. New videos are saved as
+              drafts.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex-1 space-y-4 overflow-y-auto p-5">
+            {IS_MOCK_API ? (
+              <p className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-muted px-3 py-2 text-meta text-warning-text">
+                <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden />
+                Development mode: uploads are simulated in this browser and are not sent to the server. Some uploads fail on purpose so you can try
+                Retry.
+              </p>
+            ) : null}
+
+            {summary.remainingCapacity > 0 && !summary.active ? (
+              <VideoUploader onFiles={handleFiles} remaining={summary.remainingCapacity} compact={queue.items.length > 0} />
+            ) : null}
+
+            {finished ? <UploadSummary success={summary.success} failed={summary.error} onRetry={queue.retryFailed} /> : null}
+
+            {summary.active || finished ? (
+              <div className="space-y-2" role="status" aria-live="polite">
+                <div className="flex items-center justify-between text-meta">
+                  <span className="font-medium">
+                    {summary.active
+                      ? `Uploading ${summary.uploading} of ${summary.uploading + summary.queued} remaining…`
+                      : `${summary.success} of ${summary.success + summary.error} uploaded`}
+                  </span>
+                  <span className="text-muted-foreground tabular-nums">{summary.overallProgress}%</span>
+                </div>
+                <Progress value={summary.overallProgress} aria-label="Overall upload progress" />
+              </div>
+            ) : null}
+
+            {queue.items.length > 0 ? (
+              <ul className="space-y-2" aria-label="Upload queue">
+                {queue.items.map((item) => (
+                  <QueueRow
+                    key={item.id}
+                    item={item}
+                    onTitle={(title) => queue.setTitle(item.id, title)}
+                    onThumbnail={(file) => {
+                      const problem = queue.setThumbnail(item.id, file)
+                      if (problem) toast.error("Thumbnail not added", { description: problem })
+                    }}
+                    onRemove={() => queue.remove(item.id)}
+                    onCancel={() => queue.cancel(item.id)}
+                    onRetry={() => queue.retry(item.id)}
+                  />
+                ))}
+              </ul>
+            ) : null}
+          </div>
+
+          <DialogFooter className="flex-row items-center justify-between border-t bg-muted/30 p-4 sm:justify-between">
+            <p className="text-meta text-muted-foreground">
+              {queue.items.length ? `${pluralize(queue.items.length, "file")}${summary.invalid ? ` · ${summary.invalid} can't be uploaded` : ""}` : "No files selected"}
+            </p>
+            <div className="flex gap-2">
+              {summary.active ? (
+                <Button variant="outline" onClick={queue.cancelAll}>
+                  <Ban aria-hidden />
+                  Cancel uploads
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={() => requestClose(false)}>
+                  {finished && summary.ready === 0 ? "Done" : "Cancel"}
+                </Button>
+              )}
+              {!summary.active && summary.ready > 0 ? (
+                <Button variant="brand" onClick={queue.startAll} disabled={!canStart}>
+                  <Upload aria-hidden />
+                  Upload {pluralize(summary.ready, "video")}
+                </Button>
+              ) : null}
+              {summary.active ? (
+                <Button disabled>
+                  <Loader2 className="animate-spin" aria-hidden />
+                  Uploading…
+                </Button>
+              ) : null}
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={confirmClose}
+        onOpenChange={setConfirmClose}
+        title={summary.active ? "Cancel uploads in progress?" : "Discard selected videos?"}
+        description={
+          summary.active
+            ? "Videos that are still uploading will be cancelled. Videos that already finished uploading are kept."
+            : "The videos you selected haven't been uploaded yet."
+        }
+        confirmLabel={summary.active ? "Cancel uploads" : "Discard"}
+        cancelLabel={summary.active ? "Keep uploading" : "Keep editing"}
+        destructive
+        onConfirm={() => {
+          setConfirmClose(false)
+          close()
+        }}
+      />
+    </>
+  )
+}
+
+function UploadSummary({ success, failed, onRetry }: { success: number; failed: number; onRetry: () => void }) {
+  return (
+    <div
+      className={cn(
+        "flex flex-col gap-2 rounded-lg border px-4 py-3 text-meta sm:flex-row sm:items-center",
+        failed ? "border-destructive/25 bg-destructive-muted text-destructive-text" : "border-success/25 bg-success-muted text-success-text",
+      )}
+    >
+      {failed ? <AlertCircle className="size-4 shrink-0" aria-hidden /> : <CheckCircle2 className="size-4 shrink-0" aria-hidden />}
+      <p className="flex-1 font-medium">
+        {success ? `${pluralize(success, "video")} uploaded.` : ""} {failed ? `${pluralize(failed, "video")} failed.` : ""}
+      </p>
+      {failed ? (
+        <Button size="sm" variant="outline" className="self-start bg-card text-foreground sm:self-auto" onClick={onRetry}>
+          <RotateCw aria-hidden />
+          Retry failed
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
+interface QueueRowProps {
+  item: UploadItem
+  onTitle: (title: string) => void
+  onThumbnail: (file: File | null) => void
+  onRemove: () => void
+  onCancel: () => void
+  onRetry: () => void
+}
+
+function QueueRow({ item, onTitle, onThumbnail, onRemove, onCancel, onRetry }: QueueRowProps) {
+  const thumbInput = useRef<HTMLInputElement>(null)
+  const editable = item.status === "ready"
+  const titleId = `upload-title-${item.id}`
+
+  return (
+    <li
+      className={cn(
+        "rounded-xl border bg-card p-3",
+        (item.status === "error" || item.status === "invalid") && "border-destructive/40",
+        item.status === "success" && "border-success/30",
+      )}
+    >
+      <div className="flex gap-3">
+        <button
+          type="button"
+          onClick={() => thumbInput.current?.click()}
+          disabled={!editable}
+          className={cn(
+            "relative flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/40 sm:w-28",
+            !item.thumbnailUrl && "media-placeholder",
+            editable && "hover:text-foreground",
+          )}
+          aria-label={item.thumbnail ? `Change thumbnail for ${item.title}` : `Add optional thumbnail for ${item.title}`}
+        >
+          {item.thumbnailUrl ? (
+            <img src={item.thumbnailUrl} alt="" className="size-full object-cover" />
+          ) : (
+            <span className="flex flex-col items-center gap-0.5 text-caption">
+              <ImagePlus className="size-4" aria-hidden />
+              {editable ? "Thumbnail" : null}
+            </span>
+          )}
+        </button>
+        <input
+          ref={thumbInput}
+          type="file"
+          className="sr-only"
+          tabIndex={-1}
+          accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+          onChange={(event) => {
+            onThumbnail(event.target.files?.[0] ?? null)
+            event.target.value = ""
+          }}
+        />
+
+        <div className="min-w-0 flex-1 space-y-1.5">
+          {editable ? (
+            <>
+              <label htmlFor={titleId} className="sr-only">
+                Title for {item.file.name}
+              </label>
+              <Input id={titleId} value={item.title} maxLength={LIMITS.video.titleMax} onChange={(e) => onTitle(e.target.value)} className="h-8" />
+            </>
+          ) : (
+            <p className="truncate text-body font-medium">{item.title || item.file.name}</p>
+          )}
+          <p className="truncate text-caption text-muted-foreground">
+            {item.file.name} · {formatBytes(item.file.size)}
+            {item.thumbnail && editable ? (
+              <>
+                {" · "}
+                <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => onThumbnail(null)}>
+                  Remove thumbnail
+                </button>
+              </>
+            ) : null}
+          </p>
+          <RowStatus item={item} />
+        </div>
+
+        <div className="flex shrink-0 items-start">
+          {item.status === "uploading" || item.status === "queued" ? (
+            <Button variant="ghost" size="icon-sm" onClick={onCancel} aria-label={`Cancel upload of ${item.title}`}>
+              <X aria-hidden />
+            </Button>
+          ) : item.status === "error" || item.status === "cancelled" ? (
+            <div className="flex">
+              <Button variant="ghost" size="icon-sm" onClick={onRetry} aria-label={`Retry upload of ${item.title}`}>
+                <RotateCw aria-hidden />
+              </Button>
+              <Button variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Remove ${item.title} from the list`}>
+                <Trash2 aria-hidden />
+              </Button>
+            </div>
+          ) : item.status !== "success" ? (
+            <Button variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Remove ${item.file.name} from the list`}>
+              <Trash2 aria-hidden />
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </li>
+  )
+}
+
+function RowStatus({ item }: { item: UploadItem }) {
+  switch (item.status) {
+    case "ready":
+      return null
+    case "invalid":
+      return (
+        <p className="flex items-center gap-1 text-caption font-medium text-destructive-text">
+          <AlertCircle className="size-3.5" aria-hidden />
+          {item.error}
+        </p>
+      )
+    case "queued":
+      return (
+        <p className="flex items-center gap-1 text-caption text-muted-foreground">
+          <Clock className="size-3.5" aria-hidden />
+          Waiting…
+        </p>
+      )
+    case "uploading":
+      return (
+        <div className="flex items-center gap-2">
+          <Progress value={item.progress} className="h-1.5 flex-1" aria-label={`Upload progress for ${item.title}`} />
+          <span className="w-9 text-right text-caption text-muted-foreground tabular-nums">{item.progress}%</span>
+        </div>
+      )
+    case "success":
+      return (
+        <p className="flex items-center gap-1 text-caption font-medium text-success-text">
+          <CheckCircle2 className="size-3.5" aria-hidden />
+          Uploaded
+        </p>
+      )
+    case "error":
+      return (
+        <p className="flex items-center gap-1 text-caption font-medium text-destructive-text">
+          <AlertCircle className="size-3.5" aria-hidden />
+          {item.error ?? "Upload failed."}
+        </p>
+      )
+    case "cancelled":
+      return (
+        <p className="flex items-center gap-1 text-caption text-muted-foreground">
+          <Ban className="size-3.5" aria-hidden />
+          Cancelled
+        </p>
+      )
+  }
+}
