@@ -8,8 +8,8 @@ export const authApi = {
     const { data } = await http.post<ApiResponse<LoginResult>>(endpoints.auth.login, payload, { skipAuthRedirect: true })
     return data.data
   },
-  async me(): Promise<AdminUser> {
-    const { data } = await http.get<ApiResponse<AdminUser>>(endpoints.auth.me)
+  async me(signal?: AbortSignal): Promise<AdminUser> {
+    const { data } = await http.get<ApiResponse<AdminUser>>(endpoints.auth.me, { signal })
     return data.data
   },
   /** Revokes the current token. */

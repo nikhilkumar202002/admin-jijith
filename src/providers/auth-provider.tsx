@@ -51,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (status !== "loading") return
     const controller = new AbortController()
     authApi
-      .me()
+      .me(controller.signal)
       .then((me) => {
         if (controller.signal.aborted) return
         queryClient.setQueryData(queryKeys.auth.me, me)
