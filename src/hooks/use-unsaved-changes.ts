@@ -1,13 +1,19 @@
-import { useEffect } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import { useBlocker } from "react-router-dom"
 
 /**
- * Warn before leaving a page with unsaved changes — both in-app navigation
- * (returns the router blocker for a confirm dialog) and tab close/reload.
+ * Warn before leaving a page with unsaved changes — in-app navigation (returns the
+ * router blocker for a confirm dialog) and tab close/reload (native prompt).
+ * Call `allowNavigation()` right before navigating away after a successful save.
  */
 export function useUnsavedChanges(when: boolean) {
+  const whenRef = useRef(when)
+  useEffect(() => {
+    whenRef.current = when
+  }, [when])
+
   const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) => when && currentLocation.pathname !== nextLocation.pathname,
+    ({ currentLocation, nextLocation }) => whenRef.current && currentLocation.pathname !== nextLocation.pathname,
   )
 
   useEffect(() => {
@@ -19,5 +25,9 @@ export function useUnsavedChanges(when: boolean) {
     return () => window.removeEventListener("beforeunload", handler)
   }, [when])
 
-  return blocker
+  const allowNavigation = useCallback(() => {
+    whenRef.current = false
+  }, [])
+
+  return { blocker, allowNavigation }
 }
