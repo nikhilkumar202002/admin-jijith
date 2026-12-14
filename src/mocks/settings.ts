@@ -19,15 +19,16 @@ export const mockSettingsApi: SettingsApi = {
   async uploadCv(file, options = {}) {
     await simulateUpload(file.size, options.onProgress, options.signal)
     const settings = db().settings
-    releaseObjectUrl(settings.cv_url)
-    settings.cv_url = createObjectUrl(file)
+    releaseObjectUrl(settings.cv_url?.split("#")[0])
+    // The fragment carries the original filename for display (blob URLs have no meaningful path).
+    settings.cv_url = `${createObjectUrl(file)}#${encodeURIComponent(file.name)}`
     settings.updated_at = nowIso()
     return clone(settings)
   },
   async removeCv() {
     await delay(500)
     const settings = db().settings
-    releaseObjectUrl(settings.cv_url)
+    releaseObjectUrl(settings.cv_url?.split("#")[0])
     settings.cv_url = null
     settings.updated_at = nowIso()
     return clone(settings)

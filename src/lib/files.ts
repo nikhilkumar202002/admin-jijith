@@ -21,7 +21,8 @@ export function toDropzoneAccept(accept: AcceptMap): Record<string, string[]> {
 export function fileNameFromUrl(url: string | null | undefined): string | null {
   if (!url) return null
   try {
-    const { pathname } = new URL(url, window.location.origin)
+    const { pathname, hash, protocol } = new URL(url, window.location.origin)
+    if (protocol === "blob:") return hash ? decodeURIComponent(hash.slice(1)) : null
     const name = decodeURIComponent(pathname.split("/").pop() ?? "")
     return name || null
   } catch {
