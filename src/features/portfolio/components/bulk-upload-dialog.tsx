@@ -104,7 +104,7 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
                 <div className="flex items-center justify-between text-meta">
                   <span className="font-medium">
                     {summary.active
-                      ? `Uploading ${summary.uploading} of ${summary.uploading + summary.queued} remaining…`
+                      ? `Uploading… ${pluralize(summary.uploading + summary.queued, "video")} remaining`
                       : `${summary.success} of ${summary.success + summary.error} uploaded`}
                   </span>
                   <span className="text-muted-foreground tabular-nums">{summary.overallProgress}%</span>
