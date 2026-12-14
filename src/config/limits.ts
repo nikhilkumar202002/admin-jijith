@@ -21,9 +21,10 @@ export const LIMITS = {
     titleMax: 255,
     maxBytes: 100 * MB,
     maxFiles: 10,
-    /** Total request size of the backend bulk endpoint. The queue uploads files individually. */
+    /** Total request size of the backend bulk endpoint (BulkVideoUploadRequest). */
     maxBulkBytes: 200 * MB,
-    concurrency: 3,
+    /** Upload requests (single files or bulk batches) running at the same time. */
+    concurrency: 2,
     accept: {
       "video/mp4": [".mp4"],
       "video/webm": [".webm"],

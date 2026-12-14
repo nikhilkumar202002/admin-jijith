@@ -76,7 +76,10 @@ export function uploadConfig(options: UploadOptions = {}): AxiosRequestConfig {
     uploadState,
     headers: env.uploadIdempotency && options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : undefined,
     onUploadProgress: (event: AxiosProgressEvent) => {
-      if (event.total && event.loaded >= event.total) uploadState.sent = true
+      if (event.total && event.loaded >= event.total && !uploadState.sent) {
+        uploadState.sent = true
+        options.onSent?.()
+      }
       if (event.total) options.onProgress?.(Math.min(100, Math.round((event.loaded / event.total) * 100)))
     },
   }

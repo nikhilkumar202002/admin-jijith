@@ -25,6 +25,8 @@ export interface UploadOptions {
   signal?: AbortSignal
   /** Fraction of the request body sent, 0–100 (real XHR upload progress). */
   onProgress?: (percent: number) => void
+  /** Called once when the whole request body has been sent; the server is now processing it. */
+  onSent?: () => void
   /** Sent as Idempotency-Key when enabled (see env.uploadIdempotency). */
   idempotencyKey?: string
 }
