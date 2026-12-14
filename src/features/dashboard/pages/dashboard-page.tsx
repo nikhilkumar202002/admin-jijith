@@ -9,7 +9,6 @@ import {
   Mail,
   Phone,
   Plus,
-  Settings2,
   Star,
   Upload,
   XCircle,
@@ -34,7 +33,6 @@ import { useDashboard } from "@/features/dashboard/hooks"
 import { VideoPreviewDialog } from "@/features/portfolio/components/video-preview-dialog"
 import { VideoThumbnail } from "@/features/portfolio/components/video-thumbnail"
 import { formatBytes, formatDate, pluralize } from "@/lib/format"
-import { cn } from "@/lib/utils"
 
 function greeting(): string {
   const hour = new Date().getHours()
@@ -263,10 +261,15 @@ function ConfigRow({ icon: Icon, label, ok, okLabel = "Configured", to }: { icon
           {okLabel}
         </span>
       ) : (
-        <Link to={to} className={cn("inline-flex items-center gap-1 text-meta font-medium text-warning-text underline-offset-4 hover:underline")}>
-          <XCircle className="size-4" aria-hidden />
-          Not set · <Settings2 className="size-3.5" aria-hidden /> Set up
-        </Link>
+        <span className="inline-flex items-center gap-2">
+          <span className="inline-flex items-center gap-1 text-meta font-medium text-warning-text">
+            <XCircle className="size-4" aria-hidden />
+            Not set
+          </span>
+          <Link to={to} className="text-meta font-medium underline underline-offset-4 hover:text-foreground">
+            Set up<span className="sr-only"> {label.toLowerCase()}</span>
+          </Link>
+        </span>
       )}
     </li>
   )
