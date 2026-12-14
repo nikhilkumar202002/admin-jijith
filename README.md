@@ -1,61 +1,82 @@
 # Jijith Portfolio CMS — Admin
 
-Admin panel for [jijithrnair.com](https://jijithrnair.com), planned at `admin.jijithrnair.com`.
-React 19 + Vite + TypeScript (strict), Tailwind CSS v4, shadcn/ui (Radix), TanStack Query,
-React Hook Form + Zod, dnd-kit, React Dropzone, Sonner.
+React + TypeScript admin panel for the Jijith R. Nair portfolio website. It talks to the
+Laravel REST API (`/api/v1`) with a Sanctum bearer token. There is no mock mode: every
+screen reads and writes real API data.
+
+Stack: Vite, React 19, TypeScript, Tailwind CSS v4, shadcn/ui (Radix), React Router,
+TanStack Query, Axios, React Hook Form + Zod, dnd-kit, react-dropzone, Sonner, date-fns.
 
 ## Scripts
 
 ```bash
-pnpm dev        # dev server (mock API by default, see below)
-pnpm build      # type-check + production build
-pnpm lint       # ESLint
-pnpm preview    # serve the production build
+pnpm install
+pnpm dev        # http://localhost:5173 (the API must allow this origin in CORS)
+pnpm build      # type-check + production build into dist/
+pnpm preview    # serve dist/ locally
+pnpm lint
 ```
 
 ## Environment
 
 | Variable | Purpose |
 | --- | --- |
-| `VITE_APP_NAME` | App name (page title, footer) |
-| `VITE_API_BASE_URL` | Laravel API base, e.g. `http://127.0.0.1:8000/api/v1` |
-| `VITE_WEBSITE_URL` | Public site, used by "View Website" |
-| `VITE_API_MODE` | **Dev only.** `mock` = in-memory mock API + mock sign-in |
+| `VITE_APP_NAME` | Name shown in the UI and the page title. |
+| `VITE_API_BASE_URL` | API base including `/api/v1`, no trailing slash. **Must be https in production builds.** |
+| `VITE_WEBSITE_URL` | Public website, used by the “View Website” links. |
+| `VITE_UPLOAD_IDEMPOTENCY` | Optional, default off. `true` sends `Idempotency-Key` with portfolio uploads. Turn it on only after the API's CORS config allows that header (see the integration guide). |
 
-`.env.development` enables mock mode. Production builds **always** use the HTTP API:
-`IS_MOCK_API` is `import.meta.env.DEV && …`, so mock modules are tree-shaken out of `dist`.
-Set `VITE_API_BASE_URL` for production (for example in `.env.production.local` or CI).
+Files: `.env.development` (local API at `http://127.0.0.1:8000/api/v1`), `.env.production`
+(`https://api.jijithrnair.com/api/v1`), `.env.example` (documented template). Put
+machine-specific overrides in `.env.local`, which git ignores.
 
-### Mock mode (development)
+Every `VITE_*` value ends up in the public JavaScript bundle. **Never put passwords, tokens
+or other secrets in them.** The administrator's credentials are entered at sign-in and are
+never stored or prefilled.
 
-- Sign in with `admin@example.test` / `mock-password` (shown on the login page in dev only).
-- Data lives in memory and resets on reload. "Uploads" are simulated and kept as blob URLs
-  in the current tab. About 1 in 8 first upload attempts fails on purpose, so you can test Retry.
+`src/config/env.ts` validates the configuration at startup. A missing or invalid URL (or
+plain http for the API in a production build) shows a configuration-error screen instead of
+a half-working app.
+
+## Authentication
+
+- `POST /admin/login` returns a bearer token (default lifetime 24 h). The token is held in
+  memory and mirrored to **sessionStorage**, so a refresh keeps you signed in (validated with
+  `GET /admin/me`) and closing the tab signs you out. sessionStorage is readable by scripts,
+  so an XSS flaw could steal the token; this is the accepted trade-off for the API's
+  bearer-token design. The token is never put in localStorage, URLs, logs or error messages.
+- There is no refresh token. When the token expires or is revoked, the app shows a single
+  “session expired” notice and returns to the login page, then back to the page you were on
+  after you sign in again.
+- A wrong password is reported as a login error, not as an expired session.
+- If the API is unreachable while a stored session is being restored, a retry screen is
+  shown and the token is kept.
+- Changing the password revokes every token on the server, so you are asked to sign in again.
 
 ## Structure
 
 ```text
 src/
-  api/            contracts.ts (interfaces), types.ts (mirror Laravel Resources),
-                  client.ts (Axios + bearer token + 401 handling), http/* (real endpoints)
-  mocks/          dev-only mock implementations of the same interfaces
-  config/         env, routes, navigation, upload/field limits (mirror backend rules)
-  components/
-    ui/           shadcn/ui primitives (tuned to the design tokens)
-    layout/       AdminLayout, AppSidebar, AppHeader, Breadcrumbs, UserMenu, ThemeToggle
-    shared/       PageHeader, StatCard, EmptyState, ErrorState, LoadingState, ConfirmDialog,
-                  StatusBadge, SearchInput, FormField, PasswordInput, Image/Video/PdfUploader,
-                  SortableList, error boundary
-  features/       auth, dashboard, services, portfolio, settings, account
-  router/         route table (lazy pages, breadcrumb handles, guards)
-  index.css       design tokens (light + dark CSS variables, type scale)
+  api/          axios instance + interceptors, endpoints, query keys, one module per resource
+  types/        API resource and payload types (mirroring the Laravel resources)
+  utils/        api-error (ApiError + 422 mapping), token-storage, form-data, file-validation, formatters
+  providers/    app, query (TanStack Query defaults), auth (session lifecycle)
+  routes/       router, ProtectedRoute, GuestRoute, session error screen
+  features/     dashboard, services, portfolio, settings, account, auth — pages, components, hooks, schemas
+  components/   layout (sidebar, header), shared (forms, uploaders, dialogs), ui (shadcn)
+  config/       env, routes, upload limits, navigation
+  hooks/ lib/   generic hooks and helpers
 ```
 
-## API alignment notes
+See [docs/ADMIN_API_INTEGRATION.md](docs/ADMIN_API_INTEGRATION.md) for endpoint mapping,
+upload strategy, error handling, caching, testing and known backend issues.
 
-- Bearer tokens (Sanctum); `401` responses end the session ("session expired").
-- Multipart updates use `POST` + `_method=PATCH`; `key_points` is sent as a JSON string.
-- Portfolio uploads go one file per request to `POST /admin/portfolio`, at most 3 at a time,
-  each with an `Idempotency-Key`, so per-file progress, titles, thumbnails and retries work.
-- Password rules mirror `Password::min(12)->letters()->mixedCase()->numbers()->symbols()`.
-- Changing the password revokes all tokens, so the UI signs out afterwards.
+## Deployment checklist
+
+1. `pnpm build` with `.env.production` (API over https).
+2. Serve `dist/` as a single-page app: unknown paths must fall back to `index.html`.
+3. On the API: add the admin origin to `CORS_ALLOWED_ORIGINS`; raise PHP
+   `upload_max_filesize` (≥ 100M) and `post_max_size` (≥ 210M), plus any web-server body
+   limit (e.g. nginx `client_max_body_size`), or video uploads will fail with 413.
+4. Optional: apply the one-line CORS change for `Idempotency-Key`, then rebuild with
+   `VITE_UPLOAD_IDEMPOTENCY=true`.
