@@ -289,6 +289,8 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
     [get, markSuccess, patch, verify],
   )
 
+  // Finished jobs start the next ones through this ref (a callback can't name itself).
+  const pumpRef = useRef<() => void>(() => undefined)
   const pump = useCallback(() => {
     while (running.current.size < LIMITS.video.concurrency && jobs.current.length > 0) {
       let job = jobs.current.shift() as Job
@@ -307,7 +309,7 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
       const work = current.kind === "bulk" ? runBulk(current, controller) : runSingle(current.itemId, controller)
       void work.finally(() => {
         running.current.delete(current.key)
-        pump()
+        pumpRef.current()
         if (running.current.size === 0 && jobs.current.length === 0 && successesSinceNotify.current > 0) {
           const uploaded = successesSinceNotify.current
           successesSinceNotify.current = 0
@@ -316,6 +318,9 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
       })
     }
   }, [get, runBulk, runSingle])
+  useEffect(() => {
+    pumpRef.current = pump
+  }, [pump])
 
   // Abort in-flight requests and revoke previews on unmount.
   useEffect(() => {

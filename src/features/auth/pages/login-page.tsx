@@ -1,10 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { AlertCircle, CheckCircle2, Clock, FlaskConical, Loader2 } from "lucide-react"
+import { AlertCircle, CheckCircle2, Clock, Loader2 } from "lucide-react"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { useLocation, useNavigate } from "react-router-dom"
 
-import { toApiError } from "@/utils/api-error"
+import { applyServerErrors, directFields, toApiError } from "@/utils/api-error"
 import { Wordmark } from "@/components/layout/wordmark"
 import { FormField } from "@/components/shared/form-field"
 import { fieldDescribedBy } from "@/lib/a11y"
@@ -12,11 +12,10 @@ import { PasswordInput } from "@/components/shared/password-input"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { env, IS_MOCK_API } from "@/config/env"
+import { env } from "@/config/env"
 import { ROUTES } from "@/config/routes"
 import { useAuth } from "@/features/auth/auth-context"
 import { loginSchema, type LoginValues } from "@/features/auth/schemas"
-import { MOCK_CREDENTIALS } from "@/mocks"
 
 export function LoginPage() {
   const { login, signOutReason } = useAuth()
@@ -28,7 +27,6 @@ export function LoginPage() {
   const {
     register,
     handleSubmit,
-    setValue,
     setError,
     formState: { errors, isSubmitting },
   } = useForm<LoginValues>({
@@ -40,16 +38,17 @@ export function LoginPage() {
     setFormError(null)
     try {
       await login(values)
-      navigate(from && from !== ROUTES.login ? from : ROUTES.dashboard, { replace: true })
+      const safeFrom = from && from.startsWith("/") && !from.startsWith("//") && !from.startsWith(ROUTES.login) ? from : ROUTES.dashboard
+      navigate(safeFrom, { replace: true })
     } catch (error) {
+      // 401 here means wrong credentials, not an expired session.
       const apiError = toApiError(error)
       if (apiError.isValidation) {
-        for (const field of ["email", "password"] as const) {
-          const message = apiError.firstFieldError(field)
-          if (message) setError(field, { message })
-        }
+        const unmapped = applyServerErrors(apiError, setError, directFields<LoginValues>(["email", "password"]))
+        setFormError(unmapped[0] ?? null)
+      } else {
+        setFormError(apiError.displayMessage)
       }
-      setFormError(apiError.message)
     }
   })
 
@@ -120,32 +119,6 @@ export function LoginPage() {
             </Button>
           </form>
         </div>
-
-        {IS_MOCK_API ? (
-          <div className="mt-4 rounded-xl border border-dashed border-warning/40 bg-warning-muted p-4 text-meta text-warning-text">
-            <p className="flex items-center gap-2 font-semibold">
-              <FlaskConical className="size-4" aria-hidden />
-              Development mock authentication
-            </p>
-            <p className="mt-1">
-              Not connected to the Laravel API. Use <code className="font-mono">{MOCK_CREDENTIALS.email}</code> /{" "}
-              <code className="font-mono">{MOCK_CREDENTIALS.password}</code>. This notice and mock sign-in are excluded from production
-              builds.
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="mt-3 bg-card"
-              onClick={() => {
-                setValue("email", MOCK_CREDENTIALS.email, { shouldValidate: true })
-                setValue("password", MOCK_CREDENTIALS.password, { shouldValidate: true })
-              }}
-            >
-              Fill mock credentials
-            </Button>
-          </div>
-        ) : null}
 
         <p className="mt-6 text-center text-caption text-muted-foreground">
           {env.appName} ·{" "}
