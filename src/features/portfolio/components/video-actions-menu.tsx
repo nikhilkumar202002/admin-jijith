@@ -1,4 +1,4 @@
-import { Eye, EyeOff, FileVideo, ImageMinus, ImagePlus, MoreHorizontal, Pencil, Play, Star, StarOff, Trash2 } from "lucide-react"
+import { Eye, EyeOff, FileImage, FileVideo, ImageMinus, ImagePlus, MoreHorizontal, Pencil, Play, Star, StarOff, Trash2 } from "lucide-react"
 
 import type { PortfolioVideo } from "@/types"
 import { Button } from "@/components/ui/button"
@@ -9,12 +9,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { isImageItem } from "@/features/portfolio/media"
 import { cn } from "@/lib/utils"
 
 export type VideoAction =
   | "preview"
   | "edit"
   | "replace-video"
+  /** Image items only. */
+  | "replace-image"
   | "replace-thumbnail"
   | "remove-thumbnail"
   | "toggle-featured"
@@ -30,6 +33,7 @@ interface VideoActionsMenuProps {
 
 export function VideoActionsMenu({ video, onAction, disabled, className }: VideoActionsMenuProps) {
   const act = (action: VideoAction) => () => onAction(action, video)
+  const isImage = isImageItem(video)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -39,7 +43,7 @@ export function VideoActionsMenu({ video, onAction, disabled, className }: Video
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuItem onSelect={act("preview")}>
-          <Play aria-hidden />
+          {isImage ? <Eye aria-hidden /> : <Play aria-hidden />}
           Preview
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={act("edit")}>
@@ -47,20 +51,29 @@ export function VideoActionsMenu({ video, onAction, disabled, className }: Video
           Edit details
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={act("replace-video")}>
-          <FileVideo aria-hidden />
-          Replace video
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={act("replace-thumbnail")}>
-          <ImagePlus aria-hidden />
-          {video.thumbnail_url ? "Replace thumbnail" : "Add thumbnail"}
-        </DropdownMenuItem>
-        {video.thumbnail_url ? (
-          <DropdownMenuItem onSelect={act("remove-thumbnail")}>
-            <ImageMinus aria-hidden />
-            Remove thumbnail
+        {isImage ? (
+          <DropdownMenuItem onSelect={act("replace-image")}>
+            <FileImage aria-hidden />
+            Replace image
           </DropdownMenuItem>
-        ) : null}
+        ) : (
+          <>
+            <DropdownMenuItem onSelect={act("replace-video")}>
+              <FileVideo aria-hidden />
+              Replace video
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={act("replace-thumbnail")}>
+              <ImagePlus aria-hidden />
+              {video.thumbnail_url ? "Replace thumbnail" : "Add thumbnail"}
+            </DropdownMenuItem>
+            {video.thumbnail_url ? (
+              <DropdownMenuItem onSelect={act("remove-thumbnail")}>
+                <ImageMinus aria-hidden />
+                Remove thumbnail
+              </DropdownMenuItem>
+            ) : null}
+          </>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={act("toggle-featured")}>
           {video.is_featured ? <StarOff aria-hidden /> : <Star aria-hidden />}

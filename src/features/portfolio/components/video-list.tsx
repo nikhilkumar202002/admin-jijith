@@ -5,6 +5,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { VideoActionsMenu, type VideoAction } from "@/features/portfolio/components/video-actions-menu"
 import { CategoryLabel } from "@/features/portfolio/components/category-label"
 import { VideoThumbnail } from "@/features/portfolio/components/video-thumbnail"
+import { VisibilityToggles } from "@/features/portfolio/components/visibility-toggles"
+import { coverUrl, mediaNoun } from "@/features/portfolio/media"
 import { formatBytes, formatDate } from "@/utils/formatters"
 import { cn } from "@/lib/utils"
 
@@ -25,7 +27,7 @@ export function VideoList({ videos, onAction, busyIds }: VideoListProps) {
             </TableHead>
             <TableHead>Title</TableHead>
             <TableHead className="hidden sm:table-cell">Category</TableHead>
-            <TableHead className="hidden md:table-cell">Status</TableHead>
+            <TableHead className="hidden md:table-cell">Visibility</TableHead>
             <TableHead className="hidden lg:table-cell">Size</TableHead>
             <TableHead className="hidden xl:table-cell">Uploaded</TableHead>
             <TableHead className="w-14 pr-4">
@@ -44,15 +46,16 @@ export function VideoList({ videos, onAction, busyIds }: VideoListProps) {
                     type="button"
                     onClick={() => onAction("preview", video)}
                     className="group block w-24 overflow-hidden rounded-md border outline-none focus-visible:ring-3 focus-visible:ring-ring/40 sm:w-28"
-                    aria-label={`Preview ${video.title}`}
+                    aria-label={`Preview ${mediaNoun(video)} ${video.title}`}
                   >
-                    <VideoThumbnail src={video.thumbnail_url} title={video.title} size="sm" />
+                    <VideoThumbnail src={coverUrl(video)} title={video.title} size="sm" mediaType={video.media_type} />
                   </button>
                 </TableCell>
                 <TableCell className="max-w-0 min-w-36 whitespace-normal">
                   <p className="truncate text-body font-medium" title={video.title}>
                     {video.title}
                   </p>
+                  <p className="text-caption text-muted-foreground capitalize">{mediaNoun(video)}</p>
                   <CategoryLabel category={video.category} className="mt-1 sm:hidden" />
                   <div className="mt-1 flex flex-wrap items-center gap-1.5 md:hidden">
                     <StatusBadge status={video.is_published ? "published" : "draft"} />
@@ -64,10 +67,13 @@ export function VideoList({ videos, onAction, busyIds }: VideoListProps) {
                   <CategoryLabel category={video.category} />
                 </TableCell>
                 <TableCell className="hidden md:table-cell">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <StatusBadge status={video.is_published ? "published" : "draft"} />
-                    {featured ? <StatusBadge status={featured} /> : null}
-                  </div>
+                  <VisibilityToggles
+                    video={video}
+                    layout="stack"
+                    disabled={busy}
+                    onTogglePublished={() => onAction("toggle-published", video)}
+                    onToggleFeatured={() => onAction("toggle-featured", video)}
+                  />
                 </TableCell>
                 <TableCell className="hidden text-meta text-muted-foreground tabular-nums lg:table-cell">{formatBytes(video.file_size)}</TableCell>
                 <TableCell className="hidden text-meta text-muted-foreground xl:table-cell">{formatDate(video.created_at)}</TableCell>

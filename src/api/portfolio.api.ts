@@ -9,6 +9,7 @@ function filtersToParams(filters: PortfolioFilters) {
   const params: Record<string, string> = {}
   if (filters.search) params.search = filters.search
   if (filters.category_id !== undefined) params.category_id = String(filters.category_id)
+  if (filters.media_type) params.media_type = filters.media_type
   if (filters.is_featured !== undefined) params.is_featured = filters.is_featured ? "1" : "0"
   if (filters.is_published !== undefined) params.is_published = filters.is_published ? "1" : "0"
   return params
@@ -23,10 +24,14 @@ export const portfolioApi = {
     const { data } = await http.get<ApiResponse<PortfolioVideo>>(endpoints.portfolio.detail(id), { signal })
     return data.data
   },
-  /** Single upload with optional title/thumbnail. New videos default to draft and not featured. */
+  /**
+   * Single upload of one video (optional thumbnail) or one image, with an optional title.
+   * New items default to draft and not featured.
+   */
   async upload(payload: VideoUploadPayload, options: UploadOptions = {}): Promise<Saved<PortfolioVideo>> {
     const form = toFormData({
       video: payload.video,
+      image: payload.image,
       title: payload.title?.trim() || undefined,
       thumbnail: payload.thumbnail ?? undefined,
       category_id: payload.category_id ?? undefined,
@@ -52,7 +57,7 @@ export const portfolioApi = {
   },
   /** JSON for metadata-only changes; multipart POST + _method=PATCH when files are sent. */
   async update(id: number, payload: VideoUpdatePayload, options: UploadOptions = {}): Promise<Saved<PortfolioVideo>> {
-    const hasFiles = Boolean(payload.video || payload.thumbnail)
+    const hasFiles = Boolean(payload.video || payload.image || payload.thumbnail)
     const response = hasFiles
       ? await http.post<ApiResponse<PortfolioVideo>>(
           endpoints.portfolio.detail(id),
@@ -75,7 +80,7 @@ export const portfolioApi = {
     const { data } = await http.patch<ApiResponse<PortfolioVideo>>(endpoints.portfolio.status(id), { is_published: isPublished })
     return { data: data.data, message: data.message ?? "" }
   },
-  /** Every video id exactly once (drafts included) → the saved order. */
+  /** Every item id (videos and images) exactly once (drafts included) → the saved order. */
   async reorder(ids: number[]): Promise<Saved<PortfolioVideo[]>> {
     const { data } = await http.patch<ApiResponse<PortfolioVideo[]>>(endpoints.portfolio.reorder, { ids })
     return { data: data.data, message: data.message ?? "" }

@@ -1,4 +1,4 @@
-import { AlertCircle, Film, Loader2, RotateCw } from "lucide-react"
+import { AlertCircle, Film, ImageIcon, Loader2, RotateCw } from "lucide-react"
 import { useState } from "react"
 
 import { portfolioApi } from "@/api/portfolio.api"
@@ -7,12 +7,16 @@ import { Button } from "@/components/ui/button"
 import { StatusBadge } from "@/components/shared/status-badge"
 import { featuredStatus } from "@/lib/video-status"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { isImageItem } from "@/features/portfolio/media"
+import type { PortfolioMediaType } from "@/types"
 import { formatBytes } from "@/utils/formatters"
 
 export interface PreviewableVideo {
   id: number
   title: string
+  media_type: PortfolioMediaType
   video_url: string | null
+  image_url: string | null
   thumbnail_url: string | null
   file_size: number | null
   is_published: boolean
@@ -24,22 +28,26 @@ interface VideoPreviewDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-/** HTML5 player with native controls. The <video> element mounts only while the dialog is open. */
+/** HTML5 player with native controls, or the full image for image items. Media mounts only while the dialog is open. */
 export function VideoPreviewDialog({ video, onOpenChange }: VideoPreviewDialogProps) {
   const featured = video ? featuredStatus(video) : null
+  const isImage = video ? isImageItem(video) : false
+  const src = video ? (isImage ? video.image_url : video.video_url) : null
   return (
     <Dialog open={Boolean(video)} onOpenChange={onOpenChange}>
       <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-3xl">
         {video ? (
           <>
             <div className="aspect-video w-full bg-black">
-              {video.video_url ? (
-                <PreviewPlayer key={`${video.id}:${video.video_url}`} video={video} initialSrc={video.video_url} />
+              {src ? (
+                <PreviewPlayer key={`${video.id}:${src}`} video={video} initialSrc={src} />
               ) : (
                 <div className="flex size-full flex-col items-center justify-center gap-2 text-center text-white/70">
-                  <Film className="size-8" aria-hidden />
-                  <p className="text-body">Video source unavailable</p>
-                  <p className="max-w-xs text-caption text-white/50">The video file for this item couldn't be found on the server.</p>
+                  {isImage ? <ImageIcon className="size-8" aria-hidden /> : <Film className="size-8" aria-hidden />}
+                  <p className="text-body">{isImage ? "Image unavailable" : "Video source unavailable"}</p>
+                  <p className="max-w-xs text-caption text-white/50">
+                    The {isImage ? "image" : "video"} file for this item couldn't be found on the server.
+                  </p>
                 </div>
               )}
             </div>
@@ -63,7 +71,7 @@ export function VideoPreviewDialog({ video, onOpenChange }: VideoPreviewDialogPr
 type PlayerState = "loading" | "ready" | "refreshing" | "error"
 
 /**
- * Plays the signed preview URL from the API (short-lived, no token in the URL).
+ * Shows the signed preview URL (video player or image) from the API (short-lived, no token in the URL).
  * If loading fails — typically because the link expired while the page was open —
  * a fresh link is fetched once from GET /admin/portfolio/{id}.
  */
@@ -71,14 +79,17 @@ function PreviewPlayer({ video, initialSrc }: { video: PreviewableVideo; initial
   const [src, setSrc] = useState(initialSrc)
   const [state, setState] = useState<PlayerState>("loading")
   const [refreshed, setRefreshed] = useState(false)
+  const isImage = isImageItem(video)
+  const noun = isImage ? "image" : "video"
 
   const refresh = async () => {
     setState("refreshing")
     try {
       const fresh = await portfolioApi.get(video.id)
-      if (!fresh.video_url) throw new Error("No video URL")
+      const next = isImage ? fresh.image_url : fresh.video_url
+      if (!next) throw new Error("No media URL")
       setRefreshed(true)
-      setSrc(fresh.video_url)
+      setSrc(next)
       setState("loading")
     } catch {
       setState("error")
@@ -92,7 +103,17 @@ function PreviewPlayer({ video, initialSrc }: { video: PreviewableVideo; initial
 
   return (
     <div className="relative size-full">
-      {state !== "error" ? (
+      {state !== "error" && isImage ? (
+        <img
+          key={src}
+          src={src}
+          alt={video.title}
+          className="size-full object-contain"
+          onLoad={() => setState("ready")}
+          onError={handleError}
+        />
+      ) : null}
+      {state !== "error" && !isImage ? (
         <video
           key={src}
           src={src}
@@ -110,13 +131,13 @@ function PreviewPlayer({ video, initialSrc }: { video: PreviewableVideo; initial
       {state === "loading" || state === "refreshing" ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center" role="status">
           <Loader2 className="size-7 animate-spin text-white/70" aria-hidden />
-          <span className="sr-only">Loading video…</span>
+          <span className="sr-only">Loading {noun}…</span>
         </div>
       ) : null}
       {state === "error" ? (
         <div className="flex size-full flex-col items-center justify-center gap-3 text-center text-white/70" role="alert">
           <AlertCircle className="size-8" aria-hidden />
-          <p className="text-body">This video couldn't be loaded.</p>
+          <p className="text-body">This {noun} couldn't be loaded.</p>
           <Button
             variant="outline"
             size="sm"

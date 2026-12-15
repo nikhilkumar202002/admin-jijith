@@ -53,10 +53,10 @@ function titleCase(word: string): string {
  * Preview of the title the backend generates when none is sent
  * (PortfolioVideo::titleFromFilename → Str::headline). The server's value is authoritative.
  */
-export function titleFromFilename(filename: string): string {
+export function titleFromFilename(filename: string, fallback = "Untitled Video"): string {
   const base = filename.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") ?? ""
   const cleaned = base.replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\s+/g, " ").trim()
-  if (!cleaned) return "Untitled Video"
+  if (!cleaned) return fallback
   const words = cleaned.split(" ")
   const parts = words.length > 1 ? words : cleaned.split(/(?=\p{Lu}\p{Ll})|(?<=\p{Ll})(?=\p{Lu})/u)
   return parts.map(titleCase).join(" ").slice(0, 255)

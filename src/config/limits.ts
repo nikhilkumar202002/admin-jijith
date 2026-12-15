@@ -36,6 +36,17 @@ export const LIMITS = {
     },
     thumbnailMaxBytes: 5 * MB,
   },
+  /** Portfolio image items (config portfolio.images). JPG/PNG are stored as WebP by the server. */
+  image: {
+    maxBytes: 2 * MB,
+    /** Max width and height in pixels. */
+    maxDimension: 6000,
+    accept: {
+      "image/jpeg": [".jpg", ".jpeg"],
+      "image/png": [".png"],
+      "image/webp": [".webp"],
+    },
+  },
   cv: {
     maxBytes: 10 * MB,
     accept: { "application/pdf": [".pdf"] },

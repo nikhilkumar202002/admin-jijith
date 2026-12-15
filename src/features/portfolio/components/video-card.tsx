@@ -6,6 +6,8 @@ import { featuredStatus } from "@/lib/video-status"
 import { VideoActionsMenu, type VideoAction } from "@/features/portfolio/components/video-actions-menu"
 import { CategoryLabel } from "@/features/portfolio/components/category-label"
 import { VideoThumbnail } from "@/features/portfolio/components/video-thumbnail"
+import { VisibilityToggles } from "@/features/portfolio/components/visibility-toggles"
+import { coverUrl, mediaNoun } from "@/features/portfolio/media"
 import { formatBytes, formatDate } from "@/utils/formatters"
 import { cn } from "@/lib/utils"
 
@@ -34,9 +36,9 @@ export function VideoCard({ video, onAction, busy, reorder }: VideoCardProps) {
           onClick={() => onAction("preview", video)}
           disabled={Boolean(reorder)}
           className="block w-full outline-none focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:ring-inset disabled:cursor-default"
-          aria-label={`Preview ${video.title}`}
+          aria-label={`Preview ${mediaNoun(video)} ${video.title}`}
         >
-          <VideoThumbnail src={video.thumbnail_url} title={video.title} showPlay={!reorder} />
+          <VideoThumbnail src={coverUrl(video)} title={video.title} showPlay={!reorder} mediaType={video.media_type} />
         </button>
         {featured ? (
           <div className="pointer-events-none absolute top-2 left-2">
@@ -65,6 +67,15 @@ export function VideoCard({ video, onAction, busy, reorder }: VideoCardProps) {
         </div>
         {!reorder ? <VideoActionsMenu video={video} onAction={onAction} disabled={busy} className="-mr-1.5" /> : null}
       </div>
+      {!reorder ? (
+        <VisibilityToggles
+          video={video}
+          disabled={busy}
+          onTogglePublished={() => onAction("toggle-published", video)}
+          onToggleFeatured={() => onAction("toggle-featured", video)}
+          className="border-t bg-muted/30 px-4 py-3"
+        />
+      ) : null}
     </article>
   )
 }

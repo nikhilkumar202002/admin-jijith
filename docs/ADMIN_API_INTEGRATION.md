@@ -23,11 +23,11 @@ All paths are relative to `API_BASE_URL` (`https://api.jijithrnair.com/api/v1`, 
 | Service status | `PATCH /admin/services/{id}/status` | `servicesApi.setActive` |
 | Reorder services | `PATCH /admin/services/reorder` | `servicesApi.reorder` |
 | Delete service | `DELETE /admin/services/{id}` | `servicesApi.remove` |
-| Portfolio list / filter | `GET /admin/portfolio?search=&is_published=&is_featured=` | `portfolioApi.list` |
-| Video detail (fresh preview URL) | `GET /admin/portfolio/{id}` | `portfolioApi.get` |
-| Single upload | `POST /admin/portfolio` (multipart) | `portfolioApi.upload` |
-| Bulk upload | `POST /admin/portfolio/bulk-upload` (`videos[n]`) | `portfolioApi.bulkUpload` |
-| Edit video | `PATCH` (JSON) or `POST` + `_method=PATCH` (files) `/admin/portfolio/{id}` | `portfolioApi.update` |
+| Portfolio list / filter | `GET /admin/portfolio?search=&category_id=&media_type=&is_published=&is_featured=` | `portfolioApi.list` |
+| Item detail (fresh preview URL) | `GET /admin/portfolio/{id}` | `portfolioApi.get` |
+| Single upload (one `video` + optional `thumbnail`, **or** one `image`) | `POST /admin/portfolio` (multipart) | `portfolioApi.upload` |
+| Bulk upload (videos only) | `POST /admin/portfolio/bulk-upload` (`videos[n]`) | `portfolioApi.bulkUpload` |
+| Edit item (`video`/`thumbnail` for videos, `image` for images) | `PATCH` (JSON) or `POST` + `_method=PATCH` (files) `/admin/portfolio/{id}` | `portfolioApi.update` |
 | Featured / published | `PATCH /admin/portfolio/{id}/featured`, `/status` | `setFeatured`, `setPublished` |
 | Reorder portfolio | `PATCH /admin/portfolio/reorder` | `portfolioApi.reorder` |
 | Delete video | `DELETE /admin/portfolio/{id}` | `portfolioApi.remove` |
@@ -45,6 +45,12 @@ Request encoding rules followed by the client:
 - `remove_image` / `remove_thumbnail` are only sent without a new file.
 - `Content-Type` is never set by hand, so the browser adds the multipart boundary.
 - Contact details use a partial `PATCH`: only changed fields are sent.
+- Portfolio items have a fixed `media_type` (`video` or `image`). Image items use
+  `image_url` (signed preview) and never have a thumbnail; the client never sends `video`
+  or `thumbnail` for an image item, or `image` for a video item (the server returns 422).
+  Images: JPG, PNG or WebP, at most 2 MB and 6000 px; JPG/PNG are stored as WebP, so the
+  stored `file_size` differs from the uploaded file. Upload verification therefore matches
+  images on title, type and creation time only.
 
 ## 2. Errors
 

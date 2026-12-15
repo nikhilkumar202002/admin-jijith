@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { FileVideo, Info, Loader2, X } from "lucide-react"
+import { FileImage, FileVideo, Info, Loader2, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
@@ -17,9 +17,10 @@ import { Progress } from "@/components/ui/progress"
 import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
-import { LIMITS, VIDEO_FORMATS_LABEL } from "@/config/limits"
+import { IMAGE_FORMATS_LABEL, LIMITS, VIDEO_FORMATS_LABEL } from "@/config/limits"
 import { CategorySelect } from "@/features/portfolio/components/category-select"
 import { useUpdateVideo } from "@/features/portfolio/hooks"
+import { IMAGE_INPUT_ACCEPT, isImageItem, mediaNoun, VIDEO_INPUT_ACCEPT } from "@/features/portfolio/media"
 import { editVideoSchema, type EditVideoValues } from "@/features/portfolio/schemas"
 import { validateFile } from "@/utils/file-validation"
 import { formatBytes } from "@/utils/formatters"
@@ -44,8 +45,8 @@ export function EditVideoSheet({ video, onOpenChange }: EditVideoSheetProps) {
       <Sheet open={Boolean(video)} onOpenChange={requestClose}>
         <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-md">
           <SheetHeader className="border-b p-5">
-            <SheetTitle className="text-section-title">Edit video</SheetTitle>
-            <SheetDescription>Update the title, category, files and visibility of this video.</SheetDescription>
+            <SheetTitle className="text-section-title">Edit {video ? mediaNoun(video) : "item"}</SheetTitle>
+            <SheetDescription>Update the title, category, file and visibility of this {video ? mediaNoun(video) : "item"}.</SheetDescription>
           </SheetHeader>
           {video ? <EditVideoForm key={video.id} video={video} onDone={() => onOpenChange(false)} onCancel={() => requestClose(false)} onDirtyChange={setDirty} /> : null}
         </SheetContent>
@@ -54,7 +55,7 @@ export function EditVideoSheet({ video, onOpenChange }: EditVideoSheetProps) {
         open={confirmDiscard}
         onOpenChange={setConfirmDiscard}
         title="Discard unsaved changes?"
-        description="Your changes to this video haven't been saved."
+        description={`Your changes to this ${video ? mediaNoun(video) : "item"} haven't been saved.`}
         confirmLabel="Discard changes"
         cancelLabel="Keep editing"
         destructive
@@ -78,6 +79,8 @@ interface EditVideoFormProps {
 function EditVideoForm({ video, onDone, onCancel, onDirtyChange }: EditVideoFormProps) {
   const update = useUpdateVideo()
   const videoInput = useRef<HTMLInputElement>(null)
+  const isImage = isImageItem(video)
+  const noun = mediaNoun(video)
   const [progress, setProgress] = useState<number | null>(null)
 
   const {
@@ -93,16 +96,18 @@ function EditVideoForm({ video, onDone, onCancel, onDirtyChange }: EditVideoForm
       title: video.title,
       category_id: video.category?.id ?? null,
       video: null,
+      image: null,
       thumbnail: null,
       remove_thumbnail: false,
       is_featured: video.is_featured,
       is_published: video.is_published,
     },
   })
-  const [newVideo, thumbnail, removeThumbnail, isFeatured, isPublished, title] = useWatch({
+  const [newVideo, newImage, thumbnail, removeThumbnail, isFeatured, isPublished, title] = useWatch({
     control,
-    name: ["video", "thumbnail", "remove_thumbnail", "is_featured", "is_published", "title"],
+    name: ["video", "image", "thumbnail", "remove_thumbnail", "is_featured", "is_published", "title"],
   })
+  const newFile = isImage ? newImage : newVideo
 
   const isDirty = Object.keys(dirtyFields).length > 0
   // Report dirtiness to the sheet so closing with unsaved changes can be confirmed.
@@ -114,9 +119,14 @@ function EditVideoForm({ video, onDone, onCancel, onDirtyChange }: EditVideoForm
     const payload: VideoUpdatePayload = {}
     if (values.title.trim() !== video.title) payload.title = values.title.trim()
     if (values.category_id !== (video.category?.id ?? null)) payload.category_id = values.category_id
-    if (values.video) payload.video = values.video
-    if (values.thumbnail) payload.thumbnail = values.thumbnail
-    else if (values.remove_thumbnail) payload.remove_thumbnail = true
+    // The server rejects video/thumbnail on image items and image on video items.
+    if (isImage) {
+      if (values.image) payload.image = values.image
+    } else {
+      if (values.video) payload.video = values.video
+      if (values.thumbnail) payload.thumbnail = values.thumbnail
+      else if (values.remove_thumbnail) payload.remove_thumbnail = true
+    }
     if (values.is_featured !== video.is_featured) payload.is_featured = values.is_featured
     if (values.is_published !== video.is_published) payload.is_published = values.is_published
 
@@ -125,14 +135,14 @@ function EditVideoForm({ video, onDone, onCancel, onDirtyChange }: EditVideoForm
       return
     }
 
-    const hasFiles = Boolean(payload.video || payload.thumbnail)
+    const hasFiles = Boolean(payload.video || payload.image || payload.thumbnail)
     if (hasFiles) setProgress(0)
     try {
       await update.mutateAsync({ id: video.id, payload, onProgress: hasFiles ? setProgress : undefined })
       onDirtyChange(false)
       onDone()
     } catch (error) {
-      reportFormError(error, setError, directFields<EditVideoValues>(["title", "category_id", "video", "thumbnail", "is_featured", "is_published"]), "Couldn't save the video")
+      reportFormError(error, setError, directFields<EditVideoValues>(["title", "category_id", "video", "image", "thumbnail", "is_featured", "is_published"]), `Couldn't save the ${noun}`)
     } finally {
       setProgress(null)
     }
@@ -174,25 +184,35 @@ function EditVideoForm({ video, onDone, onCancel, onDirtyChange }: EditVideoForm
         />
 
         <div className="space-y-2">
-          <p className="text-body font-medium" id="replace-video-label">
-            Video file
+          <p className="text-body font-medium" id="replace-file-label">
+            {isImage ? "Image file" : "Video file"}
           </p>
           <div className="flex items-center gap-3 rounded-lg border p-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
-              <FileVideo className="size-4 text-muted-foreground" aria-hidden />
-            </span>
+            {isImage && video.image_url && !newImage ? (
+              <img src={video.image_url} alt="" className="size-9 shrink-0 rounded-lg object-cover" />
+            ) : (
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+                {isImage ? <FileImage className="size-4 text-muted-foreground" aria-hidden /> : <FileVideo className="size-4 text-muted-foreground" aria-hidden />}
+              </span>
+            )}
             <div className="min-w-0 flex-1">
-              <p className="truncate text-body font-medium">{newVideo ? newVideo.name : "Current video"}</p>
+              <p className="truncate text-body font-medium">{newFile ? newFile.name : `Current ${noun}`}</p>
               <p className="text-caption text-muted-foreground">
-                {newVideo ? `New · ${formatBytes(newVideo.size)}` : `${formatBytes(video.file_size)}${video.mime_type ? ` · ${video.mime_type}` : ""}`}
+                {newFile ? `New · ${formatBytes(newFile.size)}` : `${formatBytes(video.file_size)}${video.mime_type ? ` · ${video.mime_type}` : ""}`}
               </p>
             </div>
-            {newVideo ? (
-              <Button type="button" variant="ghost" size="icon-sm" aria-label="Keep the current video" onClick={() => setValue("video", null, { shouldDirty: true })}>
+            {newFile ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Keep the current ${noun}`}
+                onClick={() => setValue(isImage ? "image" : "video", null, { shouldDirty: true })}
+              >
                 <X aria-hidden />
               </Button>
             ) : (
-              <Button type="button" variant="outline" size="sm" onClick={() => videoInput.current?.click()} aria-describedby="replace-video-label">
+              <Button type="button" variant="outline" size="sm" onClick={() => videoInput.current?.click()} aria-describedby="replace-file-label">
                 Replace
               </Button>
             )}
@@ -202,50 +222,56 @@ function EditVideoForm({ video, onDone, onCancel, onDirtyChange }: EditVideoForm
             type="file"
             className="sr-only"
             tabIndex={-1}
-            accept=".mp4,.webm,video/mp4,video/webm"
+            accept={isImage ? IMAGE_INPUT_ACCEPT : VIDEO_INPUT_ACCEPT}
             onChange={(event) => {
               const file = event.target.files?.[0]
               event.target.value = ""
               if (!file) return
-              const problem = validateFile(file, LIMITS.video.accept, LIMITS.video.maxBytes, VIDEO_FORMATS_LABEL)
-              if (problem) toast.error("Video not selected", { description: problem })
-              else setValue("video", file, { shouldDirty: true })
+              const problem = isImage
+                ? validateFile(file, LIMITS.image.accept, LIMITS.image.maxBytes, IMAGE_FORMATS_LABEL)
+                : validateFile(file, LIMITS.video.accept, LIMITS.video.maxBytes, VIDEO_FORMATS_LABEL)
+              if (problem) toast.error(`${isImage ? "Image" : "Video"} not selected`, { description: problem })
+              else setValue(isImage ? "image" : "video", file, { shouldDirty: true })
             }}
           />
-          {errors.video?.message ? (
+          {(isImage ? errors.image : errors.video)?.message ? (
             <p role="alert" className="text-caption font-medium text-destructive-text">
-              {errors.video.message}
+              {(isImage ? errors.image : errors.video)?.message}
             </p>
           ) : (
             <p className="text-caption text-muted-foreground">
-              {VIDEO_FORMATS_LABEL} · up to {formatBytes(LIMITS.video.maxBytes, 0)}
+              {isImage
+                ? `${IMAGE_FORMATS_LABEL} · up to ${formatBytes(LIMITS.image.maxBytes, 0)} and ${LIMITS.image.maxDimension} px · JPG and PNG are saved as WebP`
+                : `${VIDEO_FORMATS_LABEL} · up to ${formatBytes(LIMITS.video.maxBytes, 0)}`}
             </p>
           )}
         </div>
 
-        <div className="space-y-2">
-          <p className="text-body font-medium">Thumbnail</p>
-          <ImageUploader
-            id="video-thumbnail"
-            file={thumbnail}
-            existingUrl={existingThumbnail}
-            maxBytes={LIMITS.video.thumbnailMaxBytes}
-            error={errors.thumbnail?.message}
-            onSelect={(file) => {
-              setValue("thumbnail", file, { shouldDirty: true })
-              setValue("remove_thumbnail", false, { shouldDirty: true })
-            }}
-            onRemove={() => {
-              setValue("thumbnail", null, { shouldDirty: true })
-              if (video.thumbnail_url) setValue("remove_thumbnail", true, { shouldDirty: true })
-            }}
-          />
-          {errors.thumbnail?.message ? (
-            <p role="alert" className="text-caption font-medium text-destructive-text">
-              {errors.thumbnail.message}
-            </p>
-          ) : null}
-        </div>
+        {!isImage ? (
+          <div className="space-y-2">
+            <p className="text-body font-medium">Thumbnail</p>
+            <ImageUploader
+              id="video-thumbnail"
+              file={thumbnail}
+              existingUrl={existingThumbnail}
+              maxBytes={LIMITS.video.thumbnailMaxBytes}
+              error={errors.thumbnail?.message}
+              onSelect={(file) => {
+                setValue("thumbnail", file, { shouldDirty: true })
+                setValue("remove_thumbnail", false, { shouldDirty: true })
+              }}
+              onRemove={() => {
+                setValue("thumbnail", null, { shouldDirty: true })
+                if (video.thumbnail_url) setValue("remove_thumbnail", true, { shouldDirty: true })
+              }}
+            />
+            {errors.thumbnail?.message ? (
+              <p role="alert" className="text-caption font-medium text-destructive-text">
+                {errors.thumbnail.message}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         <Separator />
 
@@ -277,7 +303,7 @@ function EditVideoForm({ video, onDone, onCancel, onDirtyChange }: EditVideoForm
                     Featured
                   </label>
                   <p id="video-featured-hint" className="text-caption text-muted-foreground">
-                    Featured videos appear on your homepage.
+                    Featured items appear on your homepage.
                   </p>
                 </div>
                 <Switch id="video-featured" checked={field.value} onCheckedChange={field.onChange} aria-describedby="video-featured-hint" />
@@ -287,7 +313,7 @@ function EditVideoForm({ video, onDone, onCancel, onDirtyChange }: EditVideoForm
           {isFeatured && !isPublished ? (
             <p className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-muted px-3 py-2 text-meta text-warning-text" role="status">
               <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-              This video is featured but not published, so it won't appear on the homepage until you publish it.
+              This {noun} is featured but not published, so it won't appear on the homepage until you publish it.
             </p>
           ) : null}
         </div>

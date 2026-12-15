@@ -3,6 +3,7 @@ import {
   Ban,
   CheckCircle2,
   Clock,
+  ImageIcon,
   ImagePlus,
   Loader2,
   RotateCw,
@@ -20,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { LIMITS } from "@/config/limits"
+import { IMAGE_INPUT_ACCEPT } from "@/features/portfolio/media"
 import { CategorySelect } from "@/features/portfolio/components/category-select"
 import { useInvalidatePortfolio } from "@/features/portfolio/hooks"
 import { useUploadQueue, type UploadItem } from "@/features/portfolio/use-upload-queue"
@@ -36,7 +38,7 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
   const onBatchComplete = useCallback(
     (uploaded: number) => {
       invalidate()
-      toast.success(`${pluralize(uploaded, "video")} uploaded`, {
+      toast.success(`${pluralize(uploaded, "item")} uploaded`, {
         description: "New uploads are saved as drafts at the end of your portfolio until you publish them.",
       })
     },
@@ -50,7 +52,7 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
   const handleFiles = (files: File[]) => {
     const result = queue.addFiles(files)
     if (result.skippedOverLimit) {
-      toast.warning(`You can upload up to ${LIMITS.video.maxFiles} videos at a time`, {
+      toast.warning(`You can upload up to ${LIMITS.video.maxFiles} files at a time`, {
         description: `${pluralize(result.skippedOverLimit, "file")} not added.`,
       })
     }
@@ -78,10 +80,10 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
       <Dialog open={open} onOpenChange={requestClose}>
         <DialogContent className="flex max-h-[min(92dvh,860px)] flex-col gap-0 p-0 sm:max-w-2xl" onInteractOutside={(e) => e.preventDefault()}>
           <DialogHeader className="border-b p-5 text-left">
-            <DialogTitle className="text-section-title">Upload videos</DialogTitle>
+            <DialogTitle className="text-section-title">Upload to portfolio</DialogTitle>
             <DialogDescription>
-              Add up to {LIMITS.video.maxFiles} videos at once. Titles come from the file names — edit them or add a thumbnail before uploading. New
-              videos are saved as drafts.
+              Add up to {LIMITS.video.maxFiles} videos or images at once. Titles come from the file names — edit them, or add a thumbnail to a video,
+              before uploading. JPG and PNG images are saved as WebP. New items are saved as drafts.
             </DialogDescription>
           </DialogHeader>
 
@@ -97,7 +99,7 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
                     Category
                   </label>
                   <p id="upload-category-hint" className="text-caption text-muted-foreground">
-                    Applied to every video in this upload. You can change it per video later.
+                    Applied to every file in this upload. You can change it per item later.
                   </p>
                 </div>
                 <CategorySelect id="upload-category" value={categoryId} onChange={setCategoryId} className="sm:w-56" aria-describedby="upload-category-hint" />
@@ -112,8 +114,8 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
                   <span className="font-medium">
                     {summary.active
                       ? summary.uploading + summary.queued > 0
-                        ? `Uploading… ${pluralize(summary.uploading + summary.queued + summary.processing, "video")} remaining`
-                        : `Saving ${pluralize(summary.processing, "video")} on the server…`
+                        ? `Uploading… ${pluralize(summary.uploading + summary.queued + summary.processing, "file")} remaining`
+                        : `Saving ${pluralize(summary.processing, "file")} on the server…`
                       : `${summary.success} of ${summary.success + summary.error} uploaded`}
                   </span>
                   <span className="text-muted-foreground tabular-nums">{summary.overallProgress}%</span>
@@ -160,7 +162,7 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
               {!summary.active && summary.ready > 0 ? (
                 <Button variant="brand" onClick={() => queue.startAll(categoryId)} disabled={!canStart}>
                   <Upload aria-hidden />
-                  Upload {pluralize(summary.ready, "video")}
+                  Upload {pluralize(summary.ready, "file")}
                 </Button>
               ) : null}
               {summary.active ? (
@@ -177,11 +179,11 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
       <ConfirmDialog
         open={confirmClose}
         onOpenChange={setConfirmClose}
-        title={summary.active ? "Cancel uploads in progress?" : "Discard selected videos?"}
+        title={summary.active ? "Cancel uploads in progress?" : "Discard selected files?"}
         description={
           summary.active
-            ? "Videos that are still uploading will be cancelled. Videos that already finished uploading are kept."
-            : "The videos you selected haven't been uploaded yet."
+            ? "Files that are still uploading will be cancelled. Files that already finished uploading are kept."
+            : "The files you selected haven't been uploaded yet."
         }
         confirmLabel={summary.active ? "Cancel uploads" : "Discard"}
         cancelLabel={summary.active ? "Keep uploading" : "Keep editing"}
@@ -205,7 +207,7 @@ function UploadSummary({ success, failed, onRetry }: { success: number; failed: 
     >
       {failed ? <AlertCircle className="size-4 shrink-0" aria-hidden /> : <CheckCircle2 className="size-4 shrink-0" aria-hidden />}
       <p className="flex-1 font-medium">
-        {success ? `${pluralize(success, "video")} uploaded.` : ""} {failed ? `${pluralize(failed, "video")} failed.` : ""}
+        {success ? `${pluralize(success, "file")} uploaded.` : ""} {failed ? `${pluralize(failed, "file")} failed.` : ""}
       </p>
       {failed ? (
         <Button size="sm" variant="outline" className="self-start bg-card text-foreground sm:self-auto" onClick={onRetry}>
@@ -230,6 +232,9 @@ function QueueRow({ item, onTitle, onThumbnail, onRemove, onCancel, onRetry }: Q
   const thumbInput = useRef<HTMLInputElement>(null)
   const editable = item.status === "ready"
   const titleId = `upload-title-${item.id}`
+  const isImage = item.mediaType === "image"
+  // For image items the queue stores a preview of the image itself here.
+  const imagePreview = isImage ? item.thumbnailUrl : null
 
   return (
     <li
@@ -240,37 +245,51 @@ function QueueRow({ item, onTitle, onThumbnail, onRemove, onCancel, onRetry }: Q
       )}
     >
       <div className="flex gap-3">
-        <button
-          type="button"
-          onClick={() => thumbInput.current?.click()}
-          disabled={!editable}
-          className={cn(
-            "relative flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/40 sm:w-28",
-            !item.thumbnailUrl && "media-placeholder",
-            editable && "hover:text-foreground",
-          )}
-          aria-label={item.thumbnail ? `Change thumbnail for ${item.title}` : `Add optional thumbnail for ${item.title}`}
-        >
-          {item.thumbnailUrl ? (
-            <img src={item.thumbnailUrl} alt="" className="size-full object-cover" />
-          ) : (
-            <span className="flex flex-col items-center gap-0.5 text-caption">
-              <ImagePlus className="size-4" aria-hidden />
-              {editable ? "Thumbnail" : null}
-            </span>
-          )}
-        </button>
-        <input
-          ref={thumbInput}
-          type="file"
-          className="sr-only"
-          tabIndex={-1}
-          accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-          onChange={(event) => {
-            onThumbnail(event.target.files?.[0] ?? null)
-            event.target.value = ""
-          }}
-        />
+        {isImage ? (
+          <div
+            className={cn(
+              "relative flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border text-muted-foreground sm:w-28",
+              !imagePreview && "media-placeholder",
+            )}
+          >
+            {imagePreview ? <img src={imagePreview} alt="" className="size-full object-cover" /> : <ImageIcon className="size-4" aria-hidden />}
+            <span className="absolute right-1 bottom-1 rounded bg-black/60 px-1 text-[10px] font-medium text-white">Image</span>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => thumbInput.current?.click()}
+              disabled={!editable}
+              className={cn(
+                "relative flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/40 sm:w-28",
+                !item.thumbnailUrl && "media-placeholder",
+                editable && "hover:text-foreground",
+              )}
+              aria-label={item.thumbnail ? `Change thumbnail for ${item.title}` : `Add optional thumbnail for ${item.title}`}
+            >
+              {item.thumbnailUrl ? (
+                <img src={item.thumbnailUrl} alt="" className="size-full object-cover" />
+              ) : (
+                <span className="flex flex-col items-center gap-0.5 text-caption">
+                  <ImagePlus className="size-4" aria-hidden />
+                  {editable ? "Thumbnail" : null}
+                </span>
+              )}
+            </button>
+            <input
+              ref={thumbInput}
+              type="file"
+              className="sr-only"
+              tabIndex={-1}
+              accept={IMAGE_INPUT_ACCEPT}
+              onChange={(event) => {
+                onThumbnail(event.target.files?.[0] ?? null)
+                event.target.value = ""
+              }}
+            />
+          </>
+        )}
 
         <div className="min-w-0 flex-1 space-y-1.5">
           {editable ? (
@@ -285,7 +304,7 @@ function QueueRow({ item, onTitle, onThumbnail, onRemove, onCancel, onRetry }: Q
           )}
           <p className="truncate text-caption text-muted-foreground">
             {item.file.name} · {formatBytes(item.file.size)}
-            {item.thumbnail && editable ? (
+            {item.thumbnail && editable && !isImage ? (
               <>
                 {" · "}
                 <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => onThumbnail(null)}>
@@ -394,3 +413,4 @@ function RowStatus({ item }: { item: UploadItem }) {
       )
   }
 }
+

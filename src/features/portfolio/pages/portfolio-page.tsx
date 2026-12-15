@@ -25,6 +25,7 @@ import type { VideoAction } from "@/features/portfolio/components/video-actions-
 import { VideoCard } from "@/features/portfolio/components/video-card"
 import { VideoList } from "@/features/portfolio/components/video-list"
 import { VideoPreviewDialog } from "@/features/portfolio/components/video-preview-dialog"
+import { IMAGE_INPUT_ACCEPT, mediaNoun, PORTFOLIO_FORMATS_LABEL, VIDEO_INPUT_ACCEPT } from "@/features/portfolio/media"
 import { useDeleteVideo, usePortfolio, useReorderVideos, useToggleFeatured, useTogglePublished, useUpdateVideo } from "@/features/portfolio/hooks"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { getErrorMessage } from "@/utils/api-error"
@@ -34,6 +35,7 @@ import { readStorage, storageKeys, writeStorage } from "@/lib/storage"
 
 type PublishFilter = "all" | "published" | "draft"
 type FeaturedFilter = "all" | "featured" | "not-featured"
+type MediaFilter = "all" | "video" | "image"
 type ViewMode = "grid" | "list"
 /** "all", "none" (uncategorised) or a category id. */
 type CategoryFilter = string
@@ -45,6 +47,7 @@ export function PortfolioPage() {
   const [search, setSearch] = useState("")
   const [publishFilter, setPublishFilter] = useState<PublishFilter>("all")
   const [featuredFilter, setFeaturedFilter] = useState<FeaturedFilter>("all")
+  const [mediaFilter, setMediaFilter] = useState<MediaFilter>("all")
   const [categoryFilterRaw, setCategoryFilter] = useState<CategoryFilter>("all")
   const categories = usePortfolioCategories()
   // A category deleted while selected falls back to "all".
@@ -64,6 +67,7 @@ export function PortfolioPage() {
   const filters: PortfolioFilters = {
     ...(debouncedSearch ? { search: debouncedSearch } : {}),
     ...(categoryFilter !== "all" ? { category_id: categoryFilter === "none" ? ("none" as const) : Number(categoryFilter) } : {}),
+    ...(mediaFilter !== "all" ? { media_type: mediaFilter } : {}),
     ...(publishFilter !== "all" ? { is_published: publishFilter === "published" } : {}),
     ...(featuredFilter !== "all" ? { is_featured: featuredFilter === "featured" } : {}),
   }
@@ -82,6 +86,7 @@ export function PortfolioPage() {
 
   const replaceVideoInput = useRef<HTMLInputElement>(null)
   const replaceThumbInput = useRef<HTMLInputElement>(null)
+  const replaceImageInput = useRef<HTMLInputElement>(null)
   const fileTarget = useRef<PortfolioVideo | null>(null)
 
   const setUploadOpen = useCallback(
@@ -114,7 +119,7 @@ export function PortfolioPage() {
 
   const updateVideo = (video: PortfolioVideo, payload: VideoUpdatePayload, onProgress?: (p: number) => void) =>
     update.mutateAsync({ id: video.id, payload, onProgress }).catch((error: unknown) => {
-      toast.error("Couldn't update the video", { description: getErrorMessage(error) })
+      toast.error(`Couldn't update the ${mediaNoun(video)}`, { description: getErrorMessage(error) })
       throw error
     })
 
@@ -137,6 +142,9 @@ export function PortfolioPage() {
       case "replace-video":
         fileTarget.current = video
         return replaceVideoInput.current?.click()
+      case "replace-image":
+        fileTarget.current = video
+        return replaceImageInput.current?.click()
       case "replace-thumbnail":
         fileTarget.current = video
         return replaceThumbInput.current?.click()
@@ -155,6 +163,7 @@ export function PortfolioPage() {
     setSearch("")
     setPublishFilter("all")
     setFeaturedFilter("all")
+    setMediaFilter("all")
     setCategoryFilter("all")
   }
 
@@ -168,7 +177,7 @@ export function PortfolioPage() {
   const uploadButton = (
     <Button variant="brand" onClick={() => setUploadOpen(true)}>
       <Upload aria-hidden />
-      Upload Videos
+      Upload Media
     </Button>
   )
 
@@ -190,7 +199,9 @@ export function PortfolioPage() {
         title="Portfolio"
         description={
           <>
-            {total === undefined ? "Manage the videos on your website." : `${pluralize(total, "video")} · Manage the videos on your website.`}
+            {total === undefined
+              ? "Manage the videos and images on your website."
+              : `${pluralize(total, "item")} · Manage the videos and images on your website.`}
           </>
         }
         actions={
@@ -214,7 +225,7 @@ export function PortfolioPage() {
           <div className="flex-1">
             <p className="text-body font-medium">Reorder mode</p>
             <p className="text-meta text-muted-foreground">
-              Drag videos into the order you want on your website — or focus a handle, press Space, then use the arrow keys. Each change is saved
+              Drag items into the order you want on your website — or focus a handle, press Space, then use the arrow keys. Each change is saved
               automatically.
             </p>
           </div>
@@ -222,10 +233,20 @@ export function PortfolioPage() {
         </div>
       ) : (
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search videos…" label="Search videos by title" className="lg:max-w-xs" />
-          <div className="grid grid-cols-2 gap-3 sm:flex">
+          <SearchInput value={search} onChange={setSearch} placeholder="Search portfolio…" label="Search portfolio by title" className="lg:max-w-xs" />
+          <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+            <Select value={mediaFilter} onValueChange={(v) => setMediaFilter(v as MediaFilter)}>
+              <SelectTrigger className="w-full sm:w-36" aria-label="Filter by media type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All media</SelectItem>
+                <SelectItem value="video">Videos</SelectItem>
+                <SelectItem value="image">Images</SelectItem>
+              </SelectContent>
+            </Select>
             <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-              <SelectTrigger className="col-span-2 w-full sm:w-44" aria-label="Filter by category">
+              <SelectTrigger className="w-full sm:w-44" aria-label="Filter by category">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -253,7 +274,7 @@ export function PortfolioPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All videos</SelectItem>
+                <SelectItem value="all">Any featured</SelectItem>
                 <SelectItem value="featured">Featured</SelectItem>
                 <SelectItem value="not-featured">Not featured</SelectItem>
               </SelectContent>
@@ -287,7 +308,7 @@ export function PortfolioPage() {
       {!reorderMode ? (
         <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-meta text-muted-foreground">
           <Info className="size-4 shrink-0" aria-hidden />
-          <span>Only videos that are both featured and published appear on your homepage.</span>
+          <span>Only items that are both featured and published appear on your homepage. Use the switches on each item to change them.</span>
           <span className="flex flex-wrap items-center gap-2">
             <StatusBadge status="featured" label="Featured · On homepage" />
             <StatusBadge status="featured-hidden" />
@@ -307,7 +328,7 @@ export function PortfolioPage() {
         filtered ? (
           <EmptyState
             icon={SearchX}
-            title="No matching videos"
+            title="No matching items"
             description="Try a different title or clear the filters."
             action={
               <Button variant="outline" onClick={clearFilters}>
@@ -319,7 +340,7 @@ export function PortfolioPage() {
           <EmptyState
             icon={Clapperboard}
             title="Your portfolio is empty"
-            description={`Upload ${VIDEO_FORMATS_LABEL} videos to showcase your work. You can upload up to ${LIMITS.video.maxFiles} at a time.`}
+            description={`Upload ${PORTFOLIO_FORMATS_LABEL} to showcase your work. You can upload up to ${LIMITS.video.maxFiles} at a time.`}
             action={uploadButton}
           />
         )
@@ -347,11 +368,11 @@ export function PortfolioPage() {
         <div className={active.isPlaceholderData ? "opacity-60 transition-opacity" : undefined} aria-busy={active.isPlaceholderData}>
           {filtered ? (
             <p className="mb-3 text-meta text-muted-foreground" aria-live="polite">
-              {pluralize(videos.length, "video")} found
+              {pluralize(videos.length, "item")} found
             </p>
           ) : null}
           {view === "grid" ? (
-            <ul className={GRID_CLASSES} aria-label="Portfolio videos">
+            <ul className={GRID_CLASSES} aria-label="Portfolio items">
               {videos.map((video) => (
                 <li key={video.id}>
                   <VideoCard video={video} onAction={handleAction} busy={busyIds.has(video.id)} />
@@ -364,14 +385,14 @@ export function PortfolioPage() {
         </div>
       )}
 
-      {/* Hidden inputs used by the "Replace video" and "Replace thumbnail" actions. */}
+      {/* Hidden inputs used by the "Replace video", "Replace image" and "Replace thumbnail" actions. */}
       <input
         ref={replaceVideoInput}
         type="file"
         className="sr-only"
         tabIndex={-1}
         aria-hidden
-        accept=".mp4,.webm,video/mp4,video/webm"
+        accept={VIDEO_INPUT_ACCEPT}
         onChange={(event) => {
           const file = event.target.files?.[0]
           const video = fileTarget.current
@@ -388,7 +409,7 @@ export function PortfolioPage() {
         className="sr-only"
         tabIndex={-1}
         aria-hidden
-        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+        accept={IMAGE_INPUT_ACCEPT}
         onChange={(event) => {
           const file = event.target.files?.[0]
           const video = fileTarget.current
@@ -400,20 +421,39 @@ export function PortfolioPage() {
         }}
       />
 
+      <input
+        ref={replaceImageInput}
+        type="file"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        accept={IMAGE_INPUT_ACCEPT}
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          const video = fileTarget.current
+          event.target.value = ""
+          if (!file || !video) return
+          const problem = validateFile(file, LIMITS.image.accept, LIMITS.image.maxBytes, IMAGE_FORMATS_LABEL)
+          if (problem) toast.error("Image not replaced", { description: problem })
+          else uploadFile(video, { image: file })
+        }}
+      />
+
       <BulkUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} />
       <VideoPreviewDialog video={preview} onOpenChange={(open) => !open && setPreview(null)} />
       <EditVideoSheet video={editing} onOpenChange={(open) => !open && setEditing(null)} />
       <ConfirmDialog
         open={Boolean(toDelete)}
         onOpenChange={(open) => !open && setToDelete(null)}
-        title="Delete this video?"
+        title={`Delete this ${toDelete ? mediaNoun(toDelete) : "item"}?`}
         description={
           <>
-            <strong className="font-medium text-foreground">{toDelete?.title}</strong> and its thumbnail will be permanently deleted and removed from
-            your website. This can't be undone.
+            <strong className="font-medium text-foreground">{toDelete?.title}</strong>
+            {toDelete && mediaNoun(toDelete) === "video" ? " and its thumbnail" : ""} will be permanently deleted and removed from your website. This
+            can't be undone.
           </>
         }
-        confirmLabel="Delete video"
+        confirmLabel={`Delete ${toDelete ? mediaNoun(toDelete) : "item"}`}
         destructive
         loading={remove.isPending}
         onConfirm={() => toDelete && remove.mutate(toDelete, { onSuccess: () => setToDelete(null) })}

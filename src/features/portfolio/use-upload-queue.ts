@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { portfolioApi } from "@/api/portfolio.api"
-import { IMAGE_FORMATS_LABEL, LIMITS, VIDEO_FORMATS_LABEL } from "@/config/limits"
-import type { PortfolioVideo } from "@/types"
+import { IMAGE_FORMATS_LABEL, LIMITS } from "@/config/limits"
+import { mediaTypeOfFile, validatePortfolioFile } from "@/features/portfolio/media"
+import type { PortfolioMediaType, PortfolioVideo } from "@/types"
 import { toApiError, type ApiError } from "@/utils/api-error"
 import { validateFile } from "@/utils/file-validation"
 import { titleFromFilename } from "@/utils/formatters"
@@ -24,9 +25,12 @@ export type UploadStatus =
 export interface UploadItem {
   id: string
   file: File
+  /** From the file type; null when the format isn't supported (the item is then "invalid"). */
+  mediaType: PortfolioMediaType | null
   title: string
+  /** Videos only. */
   thumbnail: File | null
-  /** Temporary object URL for the thumbnail preview; revoked when replaced or removed. */
+  /** Temporary object URL for the thumbnail preview (for images: the image itself); revoked when replaced or removed. */
   thumbnailUrl: string | null
   status: UploadStatus
   progress: number
@@ -60,13 +64,18 @@ const BULK_HEADROOM_BYTES = 2 * 1024 * 1024
 /** Allowed clock difference between this browser and the server when matching created_at. */
 const CLOCK_SKEW_MS = 10 * 60_000
 
-function expectedTitle(item: UploadItem): string {
-  return item.title.trim() || titleFromFilename(item.file.name)
+/** Mirrors the server's fallback title ("Untitled Image" for images). */
+function defaultTitle(file: File, mediaType: PortfolioMediaType | null): string {
+  return titleFromFilename(file.name, mediaType === "image" ? "Untitled Image" : "Untitled Video")
 }
 
-/** Items the bulk endpoint can store exactly as the user prepared them. */
+function expectedTitle(item: UploadItem): string {
+  return item.title.trim() || defaultTitle(item.file, item.mediaType)
+}
+
+/** Items the bulk endpoint can store exactly as the user prepared them (it takes videos only). */
 function isBulkCompatible(item: UploadItem): boolean {
-  return !item.thumbnail && item.title.trim() === titleFromFilename(item.file.name)
+  return item.mediaType === "video" && !item.thumbnail && item.title.trim() === defaultTitle(item.file, item.mediaType)
 }
 
 /** Greedy grouping within the bulk endpoint's file-count and total-size limits. */
@@ -107,14 +116,14 @@ function mayHaveBeenStored(error: ApiError, sent: boolean): boolean {
 
 function uploadErrorMessage(error: ApiError, prefix?: string): string {
   const field = (name: string) => error.firstFieldError(prefix ? `${prefix}.${name}` : name)
-  return field("video") ?? field("thumbnail") ?? field("title") ?? error.displayMessage
+  return field("video") ?? field("image") ?? field("thumbnail") ?? field("title") ?? error.displayMessage
 }
 
 /**
- * Upload queue for portfolio videos.
+ * Upload queue for portfolio items (videos and images).
  *
  * Strategy:
- * - Videos with an edited title or a thumbnail go to POST /admin/portfolio one by one.
+ * - Images, and videos with an edited title or a thumbnail, go to POST /admin/portfolio one by one.
  * - Videos that keep the file-name title and have no thumbnail are grouped into
  *   POST /admin/portfolio/bulk-upload requests within the server's limits
  *   (max files, max total size). Only batch-level progress exists for those.
@@ -177,7 +186,7 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
           status: "error",
           needsVerification: true,
           attemptStartedAt: since,
-          error: "We couldn't confirm whether this video was saved. Retry to check again before uploading it a second time.",
+          error: "We couldn't confirm whether this item was saved. Retry to check again before uploading it a second time.",
           progress: 0,
           ...(item.batchId ? { batchId: null } : {}),
         }))
@@ -189,8 +198,10 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
         const match = videos.find(
           (video) =>
             !claimed.current.has(video.id) &&
+            video.media_type === item.mediaType &&
             video.title === expectedTitle(item) &&
-            video.file_size === item.file.size &&
+            // JPG/PNG images are stored as WebP, so their stored size differs from the upload.
+            (item.mediaType === "image" || video.file_size === item.file.size) &&
             (!video.created_at || Date.parse(video.created_at) >= since - CLOCK_SKEW_MS),
         )
         if (match) markSuccess(id, match)
@@ -212,11 +223,11 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
       let sent = false
       patch(itemId, { status: "uploading", progress: 0, error: null, batchId: null, attemptStartedAt: startedAt })
       try {
+        const media = item.mediaType === "image" ? { image: item.file } : { video: item.file, thumbnail: item.thumbnail }
         const { data } = await portfolioApi.upload(
           {
-            video: item.file,
+            ...media,
             title: item.title.trim() || undefined,
-            thumbnail: item.thumbnail,
             category_id: item.categoryId,
             is_featured: false,
             is_published: false,
@@ -366,13 +377,15 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
       })
       const accepted = fresh.slice(0, Math.max(0, capacity))
       const newItems: UploadItem[] = accepted.map((file) => {
-        const problem = validateFile(file, LIMITS.video.accept, LIMITS.video.maxBytes, VIDEO_FORMATS_LABEL)
+        const mediaType = mediaTypeOfFile(file)
+        const problem = validatePortfolioFile(file, mediaType)
         return {
           id: crypto.randomUUID(),
           file,
-          title: titleFromFilename(file.name),
+          mediaType,
+          title: defaultTitle(file, mediaType),
           thumbnail: null,
-          thumbnailUrl: null,
+          thumbnailUrl: mediaType === "image" && !problem ? URL.createObjectURL(file) : null,
           status: problem ? "invalid" : "ready",
           progress: 0,
           error: problem,
@@ -396,6 +409,7 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
   const setThumbnail = useCallback(
     (id: string, file: File | null): string | null => {
       if (file) {
+        if (get(id)?.mediaType !== "video") return "Only videos can have a thumbnail."
         const problem = validateFile(file, LIMITS.service.imageAccept, LIMITS.video.thumbnailMaxBytes, IMAGE_FORMATS_LABEL)
         if (problem) return problem
       }

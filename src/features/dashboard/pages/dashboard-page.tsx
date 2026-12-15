@@ -32,6 +32,7 @@ import { ROUTES } from "@/config/routes"
 import { useAuth } from "@/features/auth/auth-context"
 import { useDashboard } from "@/features/dashboard/hooks"
 import { VideoPreviewDialog } from "@/features/portfolio/components/video-preview-dialog"
+import { coverUrl } from "@/features/portfolio/media"
 import { VideoThumbnail } from "@/features/portfolio/components/video-thumbnail"
 import { formatBytes, formatDate, pluralize } from "@/utils/formatters"
 
@@ -141,7 +142,7 @@ export function DashboardPage() {
                             className="group w-24 shrink-0 overflow-hidden rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring/40 sm:w-28"
                             aria-label={`Preview ${video.title}`}
                           >
-                            <VideoThumbnail src={video.thumbnail_url} title={video.title} size="sm" />
+                            <VideoThumbnail src={coverUrl(video)} title={video.title} size="sm" mediaType={video.media_type} />
                           </button>
                           <div className="min-w-0 flex-1 space-y-1.5">
                             <p className="truncate text-body font-medium">{video.title}</p>
