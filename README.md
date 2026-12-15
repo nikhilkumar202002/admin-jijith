@@ -22,13 +22,12 @@ pnpm lint
 | Variable | Purpose |
 | --- | --- |
 | `VITE_APP_NAME` | Name shown in the UI and the page title. |
-| `VITE_API_BASE_URL` | API base including `/api/v1`, no trailing slash. **Must be https in production builds.** |
 | `VITE_WEBSITE_URL` | Public website, used by the “View Website” links. |
 | `VITE_UPLOAD_IDEMPOTENCY` | Optional, default off. `true` sends `Idempotency-Key` with portfolio uploads. Turn it on only after the API's CORS config allows that header (see the integration guide). |
 
-Files: `.env.development` (local API at `http://127.0.0.1:8000/api/v1`), `.env.production`
-(`https://api.jijithrnair.com/api/v1`), `.env.example` (documented template). Put
-machine-specific overrides in `.env.local`, which git ignores.
+Every build calls the API at `https://api.jijithrnair.com/api/v1`, set once as `API_BASE_URL`
+in `src/config/env.ts`. Files: `.env.development`, `.env.production`, `.env.example`
+(documented template). Put machine-specific overrides in `.env.local`, which git ignores.
 
 Every `VITE_*` value ends up in the public JavaScript bundle. **Never put passwords, tokens
 or other secrets in them.** The administrator's credentials are entered at sign-in and are

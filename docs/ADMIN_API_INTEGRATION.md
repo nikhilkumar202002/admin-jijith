@@ -6,7 +6,7 @@ README differed from the code, the code was followed.
 
 ## 1. Endpoint mapping
 
-All paths are relative to `VITE_API_BASE_URL` (`…/api/v1`). Admin routes need
+All paths are relative to `API_BASE_URL` (`https://api.jijithrnair.com/api/v1`, in `src/config/env.ts`). Admin routes need
 `Authorization: Bearer <token>`.
 
 | Screen / action | Method & path | Client function |
@@ -190,5 +190,5 @@ UI and checked server state through the API. 33 scenarios passed:
 
 To repeat the end-to-end run, start a backend copy with its own `.env`, database and storage,
 add the admin dev origin to its `CORS_ALLOWED_ORIGINS`, and run the admin with
-`VITE_API_BASE_URL` pointing at it. Never run destructive tests against production content
+`API_BASE_URL` in `src/config/env.ts` temporarily pointing at it. Never run destructive tests against production content
 or with the real administrator account.

@@ -1,4 +1,4 @@
-/** API paths relative to VITE_API_BASE_URL (…/api/v1). Mirrors backend routes/api.php. */
+/** API paths relative to API_BASE_URL in config/env.ts (…/api/v1). Mirrors backend routes/api.php. */
 export const endpoints = {
   auth: {
     login: "/admin/login",

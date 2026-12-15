@@ -25,11 +25,14 @@ function readUrl(name: string, value: string | undefined, errors: string[], { re
   return trimSlash(value)
 }
 
+/** The one API base URL used for every request (includes /api/v1, no trailing slash). */
+export const API_BASE_URL = "https://api.jijithrnair.com/api/v1"
+
 const errors: string[] = []
 
 export const env = {
   appName: import.meta.env.VITE_APP_NAME?.trim() || "Jijith Portfolio CMS",
-  apiBaseUrl: readUrl("VITE_API_BASE_URL", import.meta.env.VITE_API_BASE_URL, errors, { requireHttpsInProd: true }),
+  apiBaseUrl: API_BASE_URL,
   websiteUrl: readUrl("VITE_WEBSITE_URL", import.meta.env.VITE_WEBSITE_URL, errors, { requireHttpsInProd: false }),
   /**
    * Send an Idempotency-Key header with uploads. Requires the API's CORS config to
