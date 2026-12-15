@@ -23,7 +23,8 @@ export const LIMITS = {
   },
   video: {
     titleMax: 255,
-    maxBytes: 100 * MB,
+    /** Per video file (single asset). */
+    maxBytes: 20 * MB,
     maxFiles: 10,
     /** Total request size of the backend bulk endpoint (BulkVideoUploadRequest). */
     maxBulkBytes: 200 * MB,

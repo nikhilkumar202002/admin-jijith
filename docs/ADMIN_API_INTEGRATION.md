@@ -80,7 +80,7 @@ Query keys live in `src/api/query-keys.ts`. After a mutation:
 
 ## 4. Uploads
 
-Limits mirror the backend (`src/config/limits.ts`): video ≤ 100 MB (MP4/WebM), thumbnail
+Limits mirror the backend (`src/config/limits.ts`): video ≤ 20 MB per file (MP4/WebM), thumbnail
 and service image ≤ 5 MB (JPG/PNG/WebP), CV ≤ 10 MB (PDF), bulk ≤ 10 files and ≤ 200 MB.
 The client checks type and size first; the server also checks file contents.
 
