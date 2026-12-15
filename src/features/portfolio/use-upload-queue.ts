@@ -43,6 +43,8 @@ export interface UploadItem {
   /** When the last attempt started (ms), used to match a possibly stored video. */
   attemptStartedAt: number | null
   videoId: number | null
+  /** Category chosen when the upload was started (null = uncategorised); kept for retries. */
+  categoryId: number | null
 }
 
 type Job = { kind: "single"; key: string; itemId: string } | { kind: "bulk"; key: string; itemIds: string[] }
@@ -211,7 +213,14 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
       patch(itemId, { status: "uploading", progress: 0, error: null, batchId: null, attemptStartedAt: startedAt })
       try {
         const { data } = await portfolioApi.upload(
-          { video: item.file, title: item.title.trim() || undefined, thumbnail: item.thumbnail, is_featured: false, is_published: false },
+          {
+            video: item.file,
+            title: item.title.trim() || undefined,
+            thumbnail: item.thumbnail,
+            category_id: item.categoryId,
+            is_featured: false,
+            is_published: false,
+          },
           {
             signal: controller.signal,
             idempotencyKey: item.idempotencyKey,
@@ -259,6 +268,8 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
           {
             signal: controller.signal,
             idempotencyKey: job.key,
+            // Jobs are planned per start, so every item in a batch shares one category.
+            categoryId: batch[0]?.categoryId ?? null,
             onProgress: (progress) => {
               if (!sent) patch(ids, { progress })
             },
@@ -370,6 +381,7 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
           needsVerification: false,
           attemptStartedAt: null,
           videoId: null,
+          categoryId: null,
         }
       })
       if (newItems.length) commit([...current, ...newItems])
@@ -405,14 +417,14 @@ export function useUploadQueue(onBatchComplete?: (uploaded: number) => void) {
     [commit, get],
   )
 
-  const startAll = useCallback(() => {
+  const startAll = useCallback((categoryId: number | null = null) => {
     const ready = itemsRef.current.filter((item) => item.status === "ready")
     if (!ready.length) return
     patch(
       ready.map((item) => item.id),
-      { status: "queued", progress: 0, error: null },
+      { status: "queued", progress: 0, error: null, categoryId },
     )
-    jobs.current.push(...planJobs(ready))
+    jobs.current.push(...planJobs(ready.map((item) => ({ ...item, categoryId }))))
     pump()
   }, [patch, pump])
 

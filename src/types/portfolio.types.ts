@@ -2,6 +2,8 @@
 export interface PortfolioVideo {
   id: number
   title: string
+  /** null = uncategorised. */
+  category: PortfolioCategoryRef | null
   video_url: string | null
   thumbnail_url: string | null
   file_size: number | null
@@ -16,6 +18,8 @@ export interface PortfolioVideo {
 /** GET /admin/portfolio query parameters. */
 export interface PortfolioFilters {
   search?: string
+  /** A category id, or "none" for uncategorised videos. */
+  category_id?: number | "none"
   is_featured?: boolean
   is_published?: boolean
 }
@@ -26,6 +30,8 @@ export interface VideoUploadPayload {
   /** Optional: the backend derives a title from the file name when omitted. */
   title?: string
   thumbnail?: File | null
+  /** null/omitted = uncategorised. */
+  category_id?: number | null
   is_featured?: boolean
   is_published?: boolean
 }
@@ -33,6 +39,8 @@ export interface VideoUploadPayload {
 /** PATCH /admin/portfolio/{id} (UpdatePortfolioRequest). Omitted fields are preserved. */
 export interface VideoUpdatePayload {
   title?: string
+  /** null removes the category. */
+  category_id?: number | null
   video?: File
   thumbnail?: File
   remove_thumbnail?: boolean
@@ -48,4 +56,20 @@ export interface BulkUploadResult {
   /** Successfully stored videos, in request order (failed indexes skipped). */
   uploaded: PortfolioVideo[]
   failed: Array<{ index: number; filename: string; message: string }>
+}
+
+/** The category summary embedded in PortfolioVideoResource. */
+export interface PortfolioCategoryRef {
+  id: number
+  name: string
+  slug: string
+}
+
+/** PortfolioCategoryResource. The slug is fixed at creation and used in public filter URLs. */
+export interface PortfolioCategory extends PortfolioCategoryRef {
+  sort_order: number
+  /** Published and unpublished videos in this category. */
+  videos_count?: number
+  created_at: string | null
+  updated_at: string | null
 }

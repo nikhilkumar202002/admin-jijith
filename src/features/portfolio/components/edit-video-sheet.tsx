@@ -18,6 +18,7 @@ import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { LIMITS, VIDEO_FORMATS_LABEL } from "@/config/limits"
+import { CategorySelect } from "@/features/portfolio/components/category-select"
 import { useUpdateVideo } from "@/features/portfolio/hooks"
 import { editVideoSchema, type EditVideoValues } from "@/features/portfolio/schemas"
 import { validateFile } from "@/utils/file-validation"
@@ -44,7 +45,7 @@ export function EditVideoSheet({ video, onOpenChange }: EditVideoSheetProps) {
         <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-md">
           <SheetHeader className="border-b p-5">
             <SheetTitle className="text-section-title">Edit video</SheetTitle>
-            <SheetDescription>Update the title, files and visibility of this video.</SheetDescription>
+            <SheetDescription>Update the title, category, files and visibility of this video.</SheetDescription>
           </SheetHeader>
           {video ? <EditVideoForm key={video.id} video={video} onDone={() => onOpenChange(false)} onCancel={() => requestClose(false)} onDirtyChange={setDirty} /> : null}
         </SheetContent>
@@ -90,6 +91,7 @@ function EditVideoForm({ video, onDone, onCancel, onDirtyChange }: EditVideoForm
     resolver: zodResolver(editVideoSchema),
     defaultValues: {
       title: video.title,
+      category_id: video.category?.id ?? null,
       video: null,
       thumbnail: null,
       remove_thumbnail: false,
@@ -111,6 +113,7 @@ function EditVideoForm({ video, onDone, onCancel, onDirtyChange }: EditVideoForm
   const onSubmit = handleSubmit(async (values) => {
     const payload: VideoUpdatePayload = {}
     if (values.title.trim() !== video.title) payload.title = values.title.trim()
+    if (values.category_id !== (video.category?.id ?? null)) payload.category_id = values.category_id
     if (values.video) payload.video = values.video
     if (values.thumbnail) payload.thumbnail = values.thumbnail
     else if (values.remove_thumbnail) payload.remove_thumbnail = true
@@ -129,7 +132,7 @@ function EditVideoForm({ video, onDone, onCancel, onDirtyChange }: EditVideoForm
       onDirtyChange(false)
       onDone()
     } catch (error) {
-      reportFormError(error, setError, directFields<EditVideoValues>(["title", "video", "thumbnail", "is_featured", "is_published"]), "Couldn't save the video")
+      reportFormError(error, setError, directFields<EditVideoValues>(["title", "category_id", "video", "thumbnail", "is_featured", "is_published"]), "Couldn't save the video")
     } finally {
       setProgress(null)
     }
@@ -148,6 +151,27 @@ function EditVideoForm({ video, onDone, onCancel, onDirtyChange }: EditVideoForm
             {...register("title")}
           />
         </FormField>
+
+        <Controller
+          control={control}
+          name="category_id"
+          render={({ field }) => (
+            <FormField
+              id="video-category"
+              label="Category"
+              error={errors.category_id?.message}
+              description="Used for the filter tabs on your portfolio page."
+            >
+              <CategorySelect
+                id="video-category"
+                value={field.value}
+                onChange={field.onChange}
+                aria-invalid={Boolean(errors.category_id)}
+                aria-describedby={fieldDescribedBy("video-category", { error: errors.category_id, description: true })}
+              />
+            </FormField>
+          )}
+        />
 
         <div className="space-y-2">
           <p className="text-body font-medium" id="replace-video-label">

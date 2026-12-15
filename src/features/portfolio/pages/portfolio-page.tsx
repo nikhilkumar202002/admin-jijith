@@ -1,6 +1,6 @@
-import { ArrowDownUp, Check, Clapperboard, Info, LayoutGrid, List, SearchX, Upload } from "lucide-react"
+import { ArrowDownUp, Check, Clapperboard, Info, LayoutGrid, List, SearchX, Tags, Upload } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 
 import type { PortfolioFilters, PortfolioVideo, VideoUpdatePayload } from "@/types"
@@ -17,6 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { IMAGE_FORMATS_LABEL, LIMITS, VIDEO_FORMATS_LABEL } from "@/config/limits"
+import { ROUTES } from "@/config/routes"
+import { usePortfolioCategories } from "@/features/portfolio/category-hooks"
 import { BulkUploadDialog } from "@/features/portfolio/components/bulk-upload-dialog"
 import { EditVideoSheet } from "@/features/portfolio/components/edit-video-sheet"
 import type { VideoAction } from "@/features/portfolio/components/video-actions-menu"
@@ -33,6 +35,8 @@ import { readStorage, storageKeys, writeStorage } from "@/lib/storage"
 type PublishFilter = "all" | "published" | "draft"
 type FeaturedFilter = "all" | "featured" | "not-featured"
 type ViewMode = "grid" | "list"
+/** "all", "none" (uncategorised) or a category id. */
+type CategoryFilter = string
 
 const GRID_CLASSES = "grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
 
@@ -41,6 +45,13 @@ export function PortfolioPage() {
   const [search, setSearch] = useState("")
   const [publishFilter, setPublishFilter] = useState<PublishFilter>("all")
   const [featuredFilter, setFeaturedFilter] = useState<FeaturedFilter>("all")
+  const [categoryFilterRaw, setCategoryFilter] = useState<CategoryFilter>("all")
+  const categories = usePortfolioCategories()
+  // A category deleted while selected falls back to "all".
+  const categoryFilter =
+    categoryFilterRaw === "all" || categoryFilterRaw === "none" || !categories.data || categories.data.some((c) => String(c.id) === categoryFilterRaw)
+      ? categoryFilterRaw
+      : "all"
   const [view, setView] = useState<ViewMode>(() => (readStorage(storageKeys.portfolioView) === "list" ? "list" : "grid"))
   const [reorderMode, setReorderMode] = useState(false)
   const [preview, setPreview] = useState<PortfolioVideo | null>(null)
@@ -52,6 +63,7 @@ export function PortfolioPage() {
   const debouncedSearch = useDebouncedValue(search.trim(), 300)
   const filters: PortfolioFilters = {
     ...(debouncedSearch ? { search: debouncedSearch } : {}),
+    ...(categoryFilter !== "all" ? { category_id: categoryFilter === "none" ? ("none" as const) : Number(categoryFilter) } : {}),
     ...(publishFilter !== "all" ? { is_published: publishFilter === "published" } : {}),
     ...(featuredFilter !== "all" ? { is_featured: featuredFilter === "featured" } : {}),
   }
@@ -143,6 +155,7 @@ export function PortfolioPage() {
     setSearch("")
     setPublishFilter("all")
     setFeaturedFilter("all")
+    setCategoryFilter("all")
   }
 
   const changeView = (next: string) => {
@@ -180,7 +193,17 @@ export function PortfolioPage() {
             {total === undefined ? "Manage the videos on your website." : `${pluralize(total, "video")} · Manage the videos on your website.`}
           </>
         }
-        actions={uploadButton}
+        actions={
+          <>
+            <Button variant="outline" asChild>
+              <Link to={ROUTES.portfolioCategories}>
+                <Tags aria-hidden />
+                Categories
+              </Link>
+            </Button>
+            {uploadButton}
+          </>
+        }
       />
 
       {reorderMode ? (
@@ -201,6 +224,20 @@ export function PortfolioPage() {
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
           <SearchInput value={search} onChange={setSearch} placeholder="Search videos…" label="Search videos by title" className="lg:max-w-xs" />
           <div className="grid grid-cols-2 gap-3 sm:flex">
+            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+              <SelectTrigger className="col-span-2 w-full sm:w-44" aria-label="Filter by category">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All categories</SelectItem>
+                <SelectItem value="none">Uncategorised</SelectItem>
+                {categories.data?.map((category) => (
+                  <SelectItem key={category.id} value={String(category.id)}>
+                    {category.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Select value={publishFilter} onValueChange={(v) => setPublishFilter(v as PublishFilter)}>
               <SelectTrigger className="w-full sm:w-40" aria-label="Filter by publication status">
                 <SelectValue />

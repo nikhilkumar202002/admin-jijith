@@ -7,6 +7,7 @@ export const ROUTES = {
   serviceEdit: (id: number | string) => `/services/${id}/edit`,
   serviceEditPattern: "/services/:id/edit",
   portfolio: "/portfolio",
+  portfolioCategories: "/portfolio/categories",
   settings: "/settings",
   account: "/account",
 } as const

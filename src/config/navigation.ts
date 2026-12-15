@@ -1,4 +1,4 @@
-import { Clapperboard, LayoutDashboard, Layers, Settings2, UserCog, type LucideIcon } from "lucide-react"
+import { Clapperboard, LayoutDashboard, Layers, Settings2, Tags, UserCog, type LucideIcon } from "lucide-react"
 
 import { ROUTES } from "@/config/routes"
 
@@ -22,6 +22,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Dashboard", to: ROUTES.dashboard, icon: LayoutDashboard },
       { label: "Services", to: ROUTES.services, icon: Layers, matchPrefix: true },
       { label: "Portfolio", to: ROUTES.portfolio, icon: Clapperboard },
+      { label: "Categories", to: ROUTES.portfolioCategories, icon: Tags },
     ],
   },
   {

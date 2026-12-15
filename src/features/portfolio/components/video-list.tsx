@@ -3,6 +3,7 @@ import { StatusBadge } from "@/components/shared/status-badge"
 import { featuredStatus } from "@/lib/video-status"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { VideoActionsMenu, type VideoAction } from "@/features/portfolio/components/video-actions-menu"
+import { CategoryLabel } from "@/features/portfolio/components/category-label"
 import { VideoThumbnail } from "@/features/portfolio/components/video-thumbnail"
 import { formatBytes, formatDate } from "@/utils/formatters"
 import { cn } from "@/lib/utils"
@@ -23,6 +24,7 @@ export function VideoList({ videos, onAction, busyIds }: VideoListProps) {
               <span className="sr-only">Thumbnail</span>
             </TableHead>
             <TableHead>Title</TableHead>
+            <TableHead className="hidden sm:table-cell">Category</TableHead>
             <TableHead className="hidden md:table-cell">Status</TableHead>
             <TableHead className="hidden lg:table-cell">Size</TableHead>
             <TableHead className="hidden xl:table-cell">Uploaded</TableHead>
@@ -51,11 +53,15 @@ export function VideoList({ videos, onAction, busyIds }: VideoListProps) {
                   <p className="truncate text-body font-medium" title={video.title}>
                     {video.title}
                   </p>
+                  <CategoryLabel category={video.category} className="mt-1 sm:hidden" />
                   <div className="mt-1 flex flex-wrap items-center gap-1.5 md:hidden">
                     <StatusBadge status={video.is_published ? "published" : "draft"} />
                     {featured ? <StatusBadge status={featured} /> : null}
                   </div>
                   <p className="mt-1 text-caption text-muted-foreground lg:hidden">{formatBytes(video.file_size)}</p>
+                </TableCell>
+                <TableCell className="hidden sm:table-cell">
+                  <CategoryLabel category={video.category} />
                 </TableCell>
                 <TableCell className="hidden md:table-cell">
                   <div className="flex flex-wrap items-center gap-1.5">

@@ -21,6 +21,11 @@ export const endpoints = {
     featured: (id: number) => `/admin/portfolio/${id}/featured`,
     status: (id: number) => `/admin/portfolio/${id}/status`,
   },
+  portfolioCategories: {
+    list: "/admin/portfolio/categories",
+    reorder: "/admin/portfolio/categories/reorder",
+    detail: (id: number) => `/admin/portfolio/categories/${id}`,
+  },
   settings: {
     show: "/admin/settings",
     cv: "/admin/settings/cv",

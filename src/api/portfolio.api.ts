@@ -8,6 +8,7 @@ import { toFormData } from "@/utils/form-data"
 function filtersToParams(filters: PortfolioFilters) {
   const params: Record<string, string> = {}
   if (filters.search) params.search = filters.search
+  if (filters.category_id !== undefined) params.category_id = String(filters.category_id)
   if (filters.is_featured !== undefined) params.is_featured = filters.is_featured ? "1" : "0"
   if (filters.is_published !== undefined) params.is_published = filters.is_published ? "1" : "0"
   return params
@@ -28,6 +29,7 @@ export const portfolioApi = {
       video: payload.video,
       title: payload.title?.trim() || undefined,
       thumbnail: payload.thumbnail ?? undefined,
+      category_id: payload.category_id ?? undefined,
       is_featured: payload.is_featured ?? false,
       is_published: payload.is_published ?? false,
     })
@@ -40,9 +42,11 @@ export const portfolioApi = {
    * Rejects when nothing was stored (500) or the request failed as a whole.
    * Progress covers the combined request body, not individual files.
    */
-  async bulkUpload(files: File[], options: UploadOptions = {}): Promise<{ result: BulkUploadResult; message: string }> {
+  async bulkUpload(files: File[], options: UploadOptions & { categoryId?: number | null } = {}): Promise<{ result: BulkUploadResult; message: string }> {
     const form = new FormData()
     files.forEach((file, index) => form.append(`videos[${index}]`, file))
+    // Applies to every video in the batch.
+    if (options.categoryId) form.append("category_id", String(options.categoryId))
     const { data } = await http.post<ApiResponse<BulkUploadResult>>(endpoints.portfolio.bulkUpload, form, uploadConfig(options))
     return { result: data.data, message: data.message ?? "" }
   },
@@ -50,7 +54,12 @@ export const portfolioApi = {
   async update(id: number, payload: VideoUpdatePayload, options: UploadOptions = {}): Promise<Saved<PortfolioVideo>> {
     const hasFiles = Boolean(payload.video || payload.thumbnail)
     const response = hasFiles
-      ? await http.post<ApiResponse<PortfolioVideo>>(endpoints.portfolio.detail(id), toFormData({ ...payload }, { method: "PATCH" }), uploadConfig(options))
+      ? await http.post<ApiResponse<PortfolioVideo>>(
+          endpoints.portfolio.detail(id),
+          // Multipart cannot carry null: an empty value clears the category (backend treats "" as null).
+          toFormData({ ...payload, category_id: payload.category_id === null ? "" : payload.category_id }, { method: "PATCH" }),
+          uploadConfig(options),
+        )
       : await http.patch<ApiResponse<PortfolioVideo>>(endpoints.portfolio.detail(id), payload, { signal: options.signal })
     return { data: response.data.data, message: response.data.message ?? "" }
   },

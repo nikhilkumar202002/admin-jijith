@@ -4,6 +4,7 @@ import type { PortfolioVideo } from "@/types"
 import { StatusBadge } from "@/components/shared/status-badge"
 import { featuredStatus } from "@/lib/video-status"
 import { VideoActionsMenu, type VideoAction } from "@/features/portfolio/components/video-actions-menu"
+import { CategoryLabel } from "@/features/portfolio/components/category-label"
 import { VideoThumbnail } from "@/features/portfolio/components/video-thumbnail"
 import { formatBytes, formatDate } from "@/utils/formatters"
 import { cn } from "@/lib/utils"
@@ -54,6 +55,7 @@ export function VideoCard({ video, onAction, busy, reorder }: VideoCardProps) {
           <h3 className="line-clamp-2 text-body leading-snug font-medium" title={video.title}>
             {video.title}
           </h3>
+          <CategoryLabel category={video.category} />
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <StatusBadge status={video.is_published ? "published" : "draft"} />
             <span className="text-caption text-muted-foreground">

@@ -17,6 +17,10 @@ export const LIMITS = {
       "image/webp": [".webp"],
     },
   },
+  category: {
+    /** StorePortfolioCategoryRequest. */
+    nameMax: 100,
+  },
   video: {
     titleMax: 255,
     maxBytes: 100 * MB,

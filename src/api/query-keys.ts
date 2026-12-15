@@ -18,5 +18,6 @@ export const queryKeys = {
     list: (filters: PortfolioFilters) => ["portfolio", "list", filters] as const,
     detail: (id: number) => ["portfolio", "detail", id] as const,
   },
+  portfolioCategories: ["portfolio-categories"] as const,
   settings: ["settings"] as const,
 }

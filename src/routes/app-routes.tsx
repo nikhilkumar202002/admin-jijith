@@ -60,7 +60,15 @@ export const router = createBrowserRouter([
           {
             path: ROUTES.portfolio,
             handle: crumb("Portfolio"),
-            element: page(() => import("@/features/portfolio/pages/portfolio-page").then((m) => m.PortfolioPage)),
+            children: [
+              { index: true, element: page(() => import("@/features/portfolio/pages/portfolio-page").then((m) => m.PortfolioPage)) },
+              {
+                path: "categories",
+                handle: crumb("Categories"),
+                element: page(() => import("@/features/portfolio/pages/portfolio-categories-page").then((m) => m.PortfolioCategoriesPage)),
+              },
+              { path: "*", element: <Navigate to={ROUTES.portfolio} replace /> },
+            ],
           },
           {
             path: ROUTES.settings,

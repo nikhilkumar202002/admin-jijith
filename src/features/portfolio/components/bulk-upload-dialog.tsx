@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { LIMITS } from "@/config/limits"
+import { CategorySelect } from "@/features/portfolio/components/category-select"
 import { useInvalidatePortfolio } from "@/features/portfolio/hooks"
 import { useUploadQueue, type UploadItem } from "@/features/portfolio/use-upload-queue"
 import { formatBytes, pluralize } from "@/utils/formatters"
@@ -44,6 +45,7 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
   const queue = useUploadQueue(onBatchComplete)
   const { summary } = queue
   const [confirmClose, setConfirmClose] = useState(false)
+  const [categoryId, setCategoryId] = useState<number | null>(null)
 
   const handleFiles = (files: File[]) => {
     const result = queue.addFiles(files)
@@ -57,6 +59,7 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
 
   const close = () => {
     queue.reset()
+    setCategoryId(null)
     onOpenChange(false)
   }
 
@@ -85,6 +88,20 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
           <div className="flex-1 space-y-4 overflow-y-auto p-5">
             {summary.remainingCapacity > 0 && !summary.active ? (
               <VideoUploader onFiles={handleFiles} remaining={summary.remainingCapacity} compact={queue.items.length > 0} />
+            ) : null}
+
+            {queue.items.length > 0 && summary.ready > 0 && !summary.active ? (
+              <div className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-0.5">
+                  <label htmlFor="upload-category" className="text-body font-medium">
+                    Category
+                  </label>
+                  <p id="upload-category-hint" className="text-caption text-muted-foreground">
+                    Applied to every video in this upload. You can change it per video later.
+                  </p>
+                </div>
+                <CategorySelect id="upload-category" value={categoryId} onChange={setCategoryId} className="sm:w-56" aria-describedby="upload-category-hint" />
+              </div>
             ) : null}
 
             {finished ? <UploadSummary success={summary.success} failed={summary.error} onRetry={queue.retryFailed} /> : null}
@@ -141,7 +158,7 @@ export function BulkUploadDialog({ open, onOpenChange }: BulkUploadDialogProps) 
                 </Button>
               )}
               {!summary.active && summary.ready > 0 ? (
-                <Button variant="brand" onClick={queue.startAll} disabled={!canStart}>
+                <Button variant="brand" onClick={() => queue.startAll(categoryId)} disabled={!canStart}>
                   <Upload aria-hidden />
                   Upload {pluralize(summary.ready, "video")}
                 </Button>
